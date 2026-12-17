@@ -8,11 +8,11 @@ A general-purpose **Kotlin/Wasm (`wasmWasi`)** optimization, verification, and d
 
 | Module | Artifact | Role |
 |---|---|---|
-| [`runtime`](runtime) | `com.xalitoria.k2wasm:k2wasm-runtime` | KMP (`wasmWasi`, `jvm`, `linuxX64`, `linuxArm64`, `macosArm64`, `mingwX64`) linear-memory helpers (`withScratchBuffer`, reusable `allocateScratchBuffer`, `ScratchBuffer`, `sliceAddress`, `withCursor`, `ScratchCursor` with little-endian and big-endian primitives, unsigned reads, UTF-8, and LEB128 VarInt) and annotations (`@WasmNoAlloc`, repeatable `@WasmCapability`, `@WasmFuelBudget`). Uses Kotlin's `withScopedMemoryAllocator` (scoped) / `componentModelRealloc` (persistent) on Wasm (never overwriting offset `0`) and a shared `ByteArray` on JVM and Kotlin/Native for native unit tests. |
-| [`compiler-plugin`](compiler-plugin) | `com.xalitoria.k2wasm:k2wasm-compiler-plugin` | Kotlin 2.5.0 K2 IR plugin: rewrites `require`/`check`/`requireNotNull`/`checkNotNull`/`error` and standard single-string exception constructors to no-arg throws (eliminating lazy lambdas and stdlib default strings like `"Failed requirement."`; message expressions are intentionally skipped, so do not rely on side effects inside them), strips `assert`, enforces intra-procedural `@WasmNoAlloc` scopes (direct constructors, string concatenation, non-inlined lambdas, and known allocating helpers including `withScratchBuffer`/`allocateScratchBuffer`), blocks configurable forbidden API prefixes, validates duplicate `@WasmExport` / invalid `@WasmFuelBudget` / blank `@WasmCapability`, and emits deterministic source ABI metadata JSON. |
-| [`core`](core) | `com.xalitoria.k2wasm:k2wasm-core` | Host-agnostic Wasm 3.0 inspector (with Component Model format detection/section inspection, Binaryen `--symbolmap`, and export-name fallback), deterministic binary rewriter (`WasmStripper`, supporting trailing-`*` custom-section patterns such as `component-type:*`), `OptimizationProfile` / `WasmRuntimeTarget` / `BinaryenPipeline` (`fastMath = false` by default for strict IEEE-754; `wasmtime` leaves stack-switching off by default), `ComponentPipeline` (`wasm-tools` embed/new/validate argument builder + diagnostics), declarative `WasmContract` (import & export signature checks, 18 safe WASI Preview 1 signatures, debug relaxation, capability auditing), `AbiMetadata` descriptor writer, `twiggy`-style `SizeReport` (with bloat hints and baseline diffing), `DeterministicZipPacker`, and embedded **Chasm 2.5.0** validator + fuel-metered smoke runner (typed values, sequential linear-memory mocks, and outbound host-call recording/memory-slice assertions). |
-| [`gradle-plugin`](gradle-plugin) | `com.xalitoria.k2wasm:k2wasm-gradle-plugin` | Gradle plugin `id("com.xalitoria.k2wasm")` providing the zero-import `k2wasm { ... }` DSL and configuration-cache-safe `k2wasmOptimize`, `k2wasmReport`, `k2wasmVerify`, `k2wasmComponentize`, `k2wasmPack`, `k2wasmSaveBaseline`, `k2wasmDiff`, and `k2wasmBuild` tasks. |
-| [`samples`](samples) | *(composite build)* | Runnable examples: [`hello-reactor`](samples/hello-reactor) (minimal pure-MVP general-purpose reactor) and [`minekmp-interceptor`](samples/minekmp-interceptor) (demonstrating MineKMP's `xali-server` ABI v2, 52-byte `mockBytes` verification, `@WasmCapability` auditing, and `.mkmp` packaging with `abi.json`). |
+| [`runtime`](runtime) | `com.xalitoria.k2wasm:k2wasm-runtime` | KMP linear-memory helpers (`withScratchBuffer` with use-after-release checks, reusable `allocateScratchBuffer`, `ScratchBuffer`, `withCursor`, reusable LE+BE `ScratchCursor` with atomic unsigned 32-bit LEB128 VarInt) and annotations (`@WasmNoAlloc`, `@WasmAllocates`, `@WasmCapability`, `@WasmFuelBudget`). Published for `wasmWasi`, `wasmJs`, `jvm`, `linuxX64`, `linuxArm64`, `macosArm64`, `iosArm64`, `iosSimulatorArm64`, `iosX64`, and `mingwX64`. |
+| [`compiler-plugin`](compiler-plugin) | `com.xalitoria.k2wasm:k2wasm-compiler-plugin` | Kotlin 2.5.0 K2 IR plugin scoped to the managed `wasmWasi` target: zero-string precondition/exception rewriting, `assert` stripping, intra-procedural `@WasmNoAlloc` checking (default `warn`), configurable `forbidApi` (calls, constructors, property accessors, callable refs), duplicate `@WasmExport` checks (including overloads), misplaced-annotation warnings, and incremental-safe `.k2wfrag` ABI metadata JSON (current module only; transitive `.klib` imports are not scanned). |
+| [`core`](core) | `com.xalitoria.k2wasm:k2wasm-core` | Host-agnostic, Gradle-free Wasm 3.0 toolchain: bounds-checked `WasmSectionScanner` & `WasmBinaryInspector` (all 17 canonical proposal features, raw fallback + `decodeError`, Component Model inspection, `--symbolmap`), `WasmStripper` & `WasmBinaryPass`, open `OptimizationProfileSpec` / `WasmTargetSpec` / `ResolvedOptimizationSettings.resolve`, standalone `WasmOptimizationRunner` & `ComponentPipeline.execute` (`CommandExecutor`), `WasmContract` (`WasmContractRule`), component-aware `AbiMetadata`, `SizeReport` (`BloatHintRule`, signature-aware diff), atomic streaming `DeterministicZipPacker`, and **Chasm 2.5.0** validator/smoke runner (`CustomHostImport`). |
+| [`gradle-plugin`](gradle-plugin) | `com.xalitoria.k2wasm:k2wasm-gradle-plugin` | Gradle plugin `id("com.xalitoria.k2wasm")` providing the zero-import `k2wasm { ... }` DSL (convention presets, lazy `Provider`/`FileCollection` overloads, uniform `CLI > DSL > default` via `effective*`, deferred `wasmWasi` target resolution, and `binaryPass` / `contract.rule` / `verify.hostImport` / `bloatHintRule` hooks) plus 8 eagerly registered, configuration-cache-safe `k2wasm*` tasks with relocatable tool-version cache fingerprinting. |
+| [`samples`](samples) | *(composite build)* | Runnable examples: [`hello-reactor`](samples/hello-reactor) (minimal pure-MVP reactor) and [`minekmp-interceptor`](samples/minekmp-interceptor) (`xali-server` ABI v2, 52-byte `mockBytes`, `@WasmCapability` auditing, and `.mkmp` packaging with `abi.json`). |
 
 ## Measured Benchmarks (Kotlin 2.5.0 + Binaryen 133 + Chasm 2.5.0)
 
@@ -37,7 +37,7 @@ A general-purpose **Kotlin/Wasm (`wasmWasi`)** optimization, verification, and d
 | Official KGP 2.5.0 default Binaryen | 18,770 B | 8,742 B | — | — | 6 | 1 | — |
 | `k2wasm` `balanced` | 18,124 B | 8,727 B | 9,944 B | 108 | 6 | 1 | 19 / 19 |
 | `k2wasm` `fast` | 17,193 B | 8,033 B | 9,247 B | 69 | 6 | 1 | **12 / 12** |
-| `k2wasm` `tiny` | 14,912 B | 7,428 B | 8,632 B | 83 | 6 | 0 | 19 / 19 |
+| `k2wasm` `tiny` | 14,945 B | 7,444 B | 8,696 B | 84 | 6 | 0 | 24 / 24 |
 | `k2wasm` `ultra-tiny` | **11,495 B** | **5,924 B** | **7,102 B** | **67** | **5 (0 WASI)** | **0** | 19 / 19 |
 
 `hello-reactor.wasm` (`164 B`) is pure WebAssembly MVP and AOT-compiles with **Wasmtime 49.0.1** using default flags (`13,968 B` `.cwasm`, no `-W gc` required). Enabling `-Pk2wasm.symbolMap=true` emits readable Kotlin function names in `k2wasmReport` while keeping the final `.wasm` **bit-for-bit identical** (same SHA-256).
@@ -47,17 +47,38 @@ A general-purpose **Kotlin/Wasm (`wasmWasi`)** optimization, verification, and d
 - **Zero-import DSL & auto opt-in**: Configure `profile("tiny")`, `runtimeTarget("chasm")`, `binaryKind("reactor")`, and `strictReactor(requireInitialize = true)` with no Kotlin imports. `wasmWasiMain` and `wasmWasiTest` automatically opt into `kotlin.wasm.ExperimentalWasmInterop` (disable via `autoOptInWasmInterop = false`).
 - **Debug-friendly verification**: `k2wasmBuild -Pk2wasm.profile=debug` automatically relaxes `forbidCustomSections`, size budgets, fuel budgets, and un-DCE'd safe WASI imports (while logging every relaxed check and still enforcing required exports, `forbidStartSection`, and forbidden features). Set `contract.strictInDebug = true` to enforce everything in debug too.
 - **Test-safe IR checks**: The compiler plugin runs on the `main` compilation only by default (`ir.applyToTests = false`) so `@WasmNoAlloc` and `forbidApi` never interfere with `wasmWasiTest`. Call `enableJvmTests()` inside `k2wasm { ... }` to register a JUnit 5 `jvm()` target for fast `commonTest` runs.
-- **Capability auditing & fuel budgets**: Annotate host imports with `@WasmCapability("...")` (repeatable) and exports with `@WasmFuelBudget(maxInstructions)`. `k2wasmVerify` enforces declared fuel budgets automatically during Chasm smoke calls (`enforceFuelBudgets = true`) and optionally rejects undocumented non-WASI imports (`requireDocumentedCapabilities = true`). `k2wasmReport` writes a deterministic, host-agnostic `<module>-abi.json` (optionally embedded in bundles via `bundle.includeAbiDescriptor = true`).
-- **Rich Chasm 2.5.0 smoke tests**: Use `mockBytes` / `mockBytesHex` to write sequential mock payloads into guest linear memory, `mockI32` / `mockI64`, `smokeCallTyped` (`i32`, `i64`, `f32`, `f64`), `expectTrap = true` (verifying preconditions actually trap), and per-call or whole-run `expectCall` / `expectCallHex` / `expectNoCall` assertions (with per-argument `anyArg()` / `null` wildcards) to verify outbound host-import arguments and call-time guest linear-memory slices.
+- **Capability auditing & fuel budgets**: Annotate `@WasmImport` declarations with `@WasmCapability("...")` (repeatable) and `@WasmExport` declarations with `@WasmFuelBudget(maxInstructions)`. `k2wasmVerify` enforces declared fuel budgets during matching Chasm `smokeCall` invocations (and startup for `_initialize`) when `enforceFuelBudgets = true`, and rejects undocumented non-WASI imports when `requireDocumentedCapabilities = true` (requiring `ir.enabled = true`; note only declarations in the current module are scanned, not transitive dependency `.klib`s). `k2wasmReport` writes a deterministic, host-agnostic `<module>-abi.json` (optionally embedded in bundles via `bundle.includeAbiDescriptor = true`).
+- **Rich Chasm 2.5.0 smoke tests**: Use `mockBytes` / `mockBytesHex` to write sequential mock payloads into guest linear memory, `mockI32` / `mockI64`, `smokeCallTyped` (`i32`, `i64`, `f32`, `f64`), `expectTrap = true` (verifying preconditions actually trap — accepts real WebAssembly runtime traps and uncaught WebAssembly exceptions so Kotlin `require`/`check`/`throw` assertions stay consistent across `debug`/`balanced`/`fast` and `tiny`/`ultra-tiny`, while rejecting fuel exhaustion, host failures, `proc_exit`, `GuestHeapOutOfMemory`, and argument/export mismatches), and per-call or whole-run `expectCall` / `expectCallHex` / `expectNoCall` assertions (with per-argument `anyArg()` / `null` wildcards) to verify outbound host-import arguments and call-time guest linear-memory slices.
+- **Verification safety defaults**:
+  - `INCOMPLETE_FEATURE_SCAN` is an **error by default** whenever `contract.forbiddenFeatures` is non-empty (so an unrecognized opcode cannot hide a forbidden feature). Set `contract.allowIncompleteFeatureScan = true` to downgrade it to a warning.
+  - `verify.failOnUnusedMocks` defaults to **`false`**: configured mocks, memory captures, and host-call expectations whose import is absent from the verified binary emit warnings listing their names rather than failing, so imports legitimately eliminated by DCE across profiles do not break builds. Set `verify.failOnUnusedMocks = true` to fail on unused/misspelled entries.
+  - `verify.memoryExportName` (default `"memory"`) and `verify.initializeExportName` (default `"_initialize"`) are the single source of truth for both Chasm verification and `contract.requireMemoryExport` / `contract.requireReactorInitialize`.
 - **Import & export signature contracts**: Pin exact formatted signatures on imports (`allowImport("env", "read", "(i32, i32) -> i32")`, `allowImports("env", mapOf(...))`, or `expectImportSignature(...)`) as well as exports (`requireExport(...)`). `allowSafeWasiPreview1()` automatically pins all 18 standard WASI Preview 1 signatures. Import/export signatures remain enforced in `debug` mode.
 - **Named function bloat profiling & hints**: Pass `-Pk2wasm.symbolMap=true` (or set `emitSymbolMap = true`) to print real Kotlin function names in `k2wasmReport` with zero output-size impact. Even without a symbol map, exported functions display as `export:<name>` instead of `func[N]`, alongside automatic bloat hints (e.g., `FreeListAllocator` string pool, `random_get`, unused capabilities).
 - **Size regression diffs**: Snapshot a baseline with `./gradlew k2wasmSaveBaseline` and compare future builds with `./gradlew k2wasmDiff` (optional caps via `maxRawRegressionBytes` / `maxCompressedRegressionBytes`, or override the file with `-Pk2wasm.baseline=...`).
+- **Extensible Gradle hooks**: Attach custom `core` extension points directly from the DSL via `binaryPass { ... }` (`WasmBinaryPass`), `contract.rule { ... }` (`WasmContractRule`), `verify.hostImport("mod.fn") { args, mem -> ... }` (`CustomHostImport`), and `bloatHintRule { ... }` (`BloatHintRule`). When unused, `k2wasmOptimize` and `k2wasmVerify` remain fully build-cache and configuration-cache compatible (while `k2wasmReport` stays `@DisableCachingByDefault`); when populated, affected tasks automatically opt out of build-cache, incremental `UP-TO-DATE`, and configuration-cache reuse and track hook presence/keys as task inputs so adding, editing, or removing hooks never reuses stale outputs (prefer standalone `core` runners when you need custom logic inside a cached pipeline).
 
 ## Key Optimizations & Soundness Safeguards
 
 1. **Unused `cabi_realloc` export removal**: Kotlin 2.5.0 exports `cabi_realloc` on `wasmWasi` libraries for Wasm Component Model support, rooting `FreeListAllocator`, `ArrayList`, and `wasi_snapshot_preview1.random_get`. `k2wasm` drops it automatically in non-`DEBUG` profiles (set `dropComponentModelExports = false` for Component Model builds).
 2. **True zero-string precondition stripping**: The K2 IR plugin rewrites `require`/`check`/`requireNotNull`/`checkNotNull`/`error` directly to `if (...) throw X()` with the no-argument constructor so lazy message lambdas and stdlib default strings (like `"Failed requirement."`) are never referenced.
-3. **Runtime-target-aligned Binaryen flags**: Aligns `wasm-opt` feature flags strictly with `runtimeTarget` (`chasm`, `wasmtime`, `wasm3`, `conservative-gc`) plus explicit `enableStackSwitching` / `enableSimd` / `enableTailCalls` overrides. `wasmtime` leaves stack-switching **off by default** (matching Wasmtime's own default embedder/CLI config); opt in via `enableStackSwitching = true` only when the host enables it.
+3. **Runtime-target-aligned Binaryen flags**: Aligns `wasm-opt` feature flags strictly with `runtimeTarget` (`chasm`, `wasmtime`, `wasm3`, `conservative-gc`) plus explicit `enableStackSwitching` / `enableSimd` / `enableTailCalls` overrides. `wasmtime` leaves stack-switching **off by default** (matching Wasmtime's own default embedder/CLI config); opt in via `enableStackSwitching = true` only when the host enables it. The Wasm 3.0 presets (`chasm`, `wasmtime`, `wasm3`) enable `supportsMultiMemory` and `supportsExtendedConst` (`true` by default on `WasmTargetSpec`), while `conservative-gc` disables both (`false`) for older engines. For custom feature subsets, derive from any preset via `customTargetSpec`:
+   ```kotlin
+   import com.xalitoria.k2wasm.core.WasmRuntimeTarget
+   k2wasm {
+       customTargetSpec.set(
+           WasmRuntimeTarget.WASMTIME.toSpec().copy(
+               cliName = "custom-host",
+               supportsMultiMemory = false,
+               supportsExtendedConst = false,
+               // For GC-free/MVP-only output after stripping (e.g., hello-reactor), also disable:
+               // supportsGc = false,
+               // supportsFunctionReferences = false, // enforced by contract; Binaryen 133 folded typed refs into --enable-gc
+           ),
+       )
+   }
+   ```
+   *(Note: setting `supportsFunctionReferences = true` with `supportsGc = false` leaves `--enable-gc` and the deprecated `--enable-typed-function-references` flag off in Binaryen; setting `supportsGc = true` with `supportsReferenceTypes = false` or `supportsFunctionReferences = false` fails fast with an `IllegalArgumentException` because WasmGC implies both — also set `supportsGc = false`.)*
 4. **Trap-preserving & IEEE-754-safe Binaryen defaults**:
    - `--fast-math` is **disabled by default** across all profiles (`fastMath = false`) to preserve strict IEEE-754 `NaN`/`Infinity`/`-0.0` behavior and deterministic floating-point ordering (enable explicitly via `fastMath = true` when relaxation is safe).
    - `--traps-never-happen` is **disabled automatically** when `useTrapsInsteadOfExceptions = true`, because Binaryen would otherwise treat explicit `unreachable` precondition branches as dead code.
@@ -124,7 +145,10 @@ k2wasm {
 }
 ```
 
-Override profile, runtime target, or symbol-map naming from the CLI:
+Override any supported setting from the CLI (precedence is uniformly **`-Pk2wasm.*` > DSL > default**; read `k2wasm.effectiveTargetName`, `effectiveProfile`, `effectiveRuntimeTarget`, `effectiveSymbolMap`, `effectiveBaselineReportFile`, `effectiveWasmOptExecutable`, `effectiveConfigureWasmtimeTestRunner`, or `component.effectiveWasmToolsExecutable` in build scripts to observe CLI overrides):
+
+- **Target properties (`target` vs. `targetName`)**: `-Pk2wasm.target` selects the WebAssembly runtime capability target (`chasm`, `wasmtime`, `wasm3`, `conservative-gc`), whereas `-Pk2wasm.targetName` (or `k2wasm.targetName`) selects the Kotlin Multiplatform WASI target name (default `"wasmWasi"`).
+- **Deferred `wasmWasi` target creation**: `k2wasm` defers creating the default `"wasmWasi"` target until `afterEvaluate` so declaring `kotlin { wasmWasi("server") }` never spawns a stray `"wasmWasi"` target. If a build script references `wasmWasiMain` or `wasmWasiTest` eagerly inside `kotlin { sourceSets { ... } }`, declare `wasmWasi()` explicitly first (or use `matching { ... }.configureEach { ... }`). Likewise, read `k2wasm.effectiveTargetName` lazily (or after evaluation) to observe an adopted custom target name.
 
 ```bash
 ./gradlew k2wasmBuild -Pk2wasm.profile=ultra-tiny -Pk2wasm.target=chasm
@@ -160,8 +184,11 @@ k2wasm {
 ## Development
 
 ```bash
-# Run all unit tests, Wasmtime runtime tests, GradleRunner functional tests, and plugin validation
+# Run all unit tests, Wasmtime runtime tests, GradleRunner functional tests, plugin validation, and checkKotlinAbi
 ./gradlew check
+
+# Refresh reference ABI dumps after intentional public API changes (all modules use explicitApi())
+./gradlew updateKotlinAbi
 
 # Build, verify (Chasm 2.5.0), report, and pack all composite samples
 ./gradlew checkSamples
@@ -176,9 +203,10 @@ k2wasm {
 ### Kotlin Upgrade Checklist
 
 When bumping the Kotlin version (currently `2.5.0`), re-verify these lockstep APIs and flags:
-- `compiler-plugin`: `@OptIn(ExperimentalCompilerApi::class, MessageCollectorAccess::class, UnsafeDuringIrConstructionAPI::class)` K2 IR lowering in `K2WasmIrTransformer`.
+- `compiler-plugin`: `@OptIn(ExperimentalCompilerApi::class, MessageCollectorAccess::class, UnsafeDuringIrConstructionAPI::class)` K2 IR lowering in `K2WasmIrTransformer` and `PreconditionRewriter`.
 - `runtime`: `@OptIn(ComponentModelInternalApi::class)` call to `kotlin.wasm.unsafe.componentModelRealloc` inside `allocateScratchBuffer` (confirm it still delegates to the singleton allocator with 8-byte alignment and non-zero base addresses).
 - `core`: unstable `-Xwasm-*` link flags in `BinaryenPipeline.kotlinLinkCompilerArgs` and Kotlin/Wasm's `cabi_realloc` / dead string-table loader shapes.
+- `build.gradle.kts`: `@OptIn(ExperimentalAbiValidation::class)` `abiValidation()` configuration and reference dumps (`./gradlew updateKotlinAbi`).
 
 ## License
 
