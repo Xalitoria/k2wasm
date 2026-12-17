@@ -13,6 +13,8 @@ kotlin {
 
 val generatedSourcesDir = layout.buildDirectory.dir("generated/sources/k2wasm/kotlin")
 val generateBuildInfo = tasks.register("generateBuildInfo") {
+    group = "build"
+    description = "Generates K2WasmBuildInfo with the plugin group, version, and artifact coordinates."
     val outputDir = generatedSourcesDir
     val pluginGroup = project.group.toString()
     val pluginVersion = project.version.toString()
@@ -61,7 +63,7 @@ gradlePlugin {
     }
 }
 
-val k2wasmRootDirPath = rootProject.projectDir.absolutePath
+val k2wasmRootDirPath: String = rootProject.projectDir.absolutePath
 tasks.test {
     useJUnitPlatform()
     systemProperty("k2wasm.rootDir", k2wasmRootDirPath)

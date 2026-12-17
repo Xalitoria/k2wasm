@@ -61,7 +61,7 @@ subprojects {
 }
 
 val isWindows = System.getProperty("os.name").lowercase().contains("windows")
-val wrapperScript = layout.projectDirectory.file(if (isWindows) "gradlew.bat" else "gradlew").asFile.absolutePath
+val wrapperScript: String = layout.projectDirectory.file(if (isWindows) "gradlew.bat" else "gradlew").asFile.absolutePath
 
 val checkSamples = tasks.register<Exec>("checkSamples") {
     group = "verification"

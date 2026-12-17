@@ -30,7 +30,6 @@ kotlin {
     iosX64()
     mingwX64()
 
-    @OptIn(ExperimentalWasmDsl::class)
     wasmJs {
         nodejs()
     }
