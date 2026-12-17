@@ -1,0 +1,12 @@
+id = "minekmp-interceptor"
+name = "MineKMP Sample Interceptor"
+version = "0.1.0"
+entry = "plugin.wasm"
+lines = ["protocol/47", "protocol/340", "protocol/754", "protocol/766", "protocol/775", "protocol/776", "protocol/777", "protocol/778"]
+capabilities = ["log", "packets", "world-read", "pipeline", "player-control"]
+fuel-per-call = 250000
+
+[[interceptors]]
+stage = "player-move"
+export = "on_player_move"
+priority = "high"

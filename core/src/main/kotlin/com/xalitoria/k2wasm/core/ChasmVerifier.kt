@@ -1,0 +1,462 @@
+package com.xalitoria.k2wasm.core
+
+import io.github.charlietap.chasm.config.StoreConfig
+import io.github.charlietap.chasm.embedding.addFuel
+import io.github.charlietap.chasm.embedding.exports
+import io.github.charlietap.chasm.embedding.function
+import io.github.charlietap.chasm.embedding.instance
+import io.github.charlietap.chasm.embedding.invoke
+import io.github.charlietap.chasm.embedding.memory.readBytes
+import io.github.charlietap.chasm.embedding.memory.writeBytes
+import io.github.charlietap.chasm.embedding.module
+import io.github.charlietap.chasm.embedding.remainingFuel
+import io.github.charlietap.chasm.embedding.resetFuel
+import io.github.charlietap.chasm.embedding.shapes.ChasmResult
+import io.github.charlietap.chasm.embedding.shapes.Import
+import io.github.charlietap.chasm.embedding.shapes.Memory
+import io.github.charlietap.chasm.embedding.shapes.Store
+import io.github.charlietap.chasm.embedding.store
+import io.github.charlietap.chasm.embedding.validate
+import io.github.charlietap.chasm.host.HostFunction
+import io.github.charlietap.chasm.host.readI32
+import io.github.charlietap.chasm.host.writeF32
+import io.github.charlietap.chasm.host.writeF64
+import io.github.charlietap.chasm.host.writeI32
+import io.github.charlietap.chasm.host.writeI64
+import io.github.charlietap.chasm.runtime.type.ExternalType
+import io.github.charlietap.chasm.runtime.value.ExecutionValue
+import io.github.charlietap.chasm.runtime.value.NumberValue
+import io.github.charlietap.chasm.type.NumberType
+import io.github.charlietap.chasm.type.ValueType
+
+/** A single smoke-test invocation executed inside Chasm 2.5.0 during verification. */
+data class SmokeCallSpec(
+    val exportName: String,
+    val intArgs: List<Int> = emptyList(),
+    val expectedI32: Int? = null,
+    val expectTrap: Boolean = false,
+    val maxFuel: Long? = null,
+)
+
+/** Outcome of a single Chasm invocation. */
+data class SmokeCallOutcome(
+    val exportName: String,
+    val ok: Boolean,
+    val returnI32: Int? = null,
+    val fuelConsumed: Long = 0L,
+    val durationMicros: Double = 0.0,
+    val error: String? = null,
+)
+
+/** Complete Chasm 2.5.0 verification result (decode, validate, instantiate, `_initialize`, smoke calls). */
+data class ChasmVerificationResult(
+    val decoded: Boolean,
+    val validated: Boolean,
+    val instantiated: Boolean,
+    val instantiateFuelConsumed: Long = 0L,
+    val instantiateDurationMicros: Double = 0.0,
+    val initOutcome: SmokeCallOutcome? = null,
+    val callOutcomes: List<SmokeCallOutcome> = emptyList(),
+    val stdoutLines: List<String> = emptyList(),
+    val stderrLines: List<String> = emptyList(),
+    val stubbedImports: List<String> = emptyList(),
+    val errors: List<String> = emptyList(),
+) {
+    val ok: Boolean get() = decoded && validated && errors.isEmpty()
+}
+
+/**
+ * Embedded Chasm 2.5.0 Wasm 3.0 validator and fuel-metered smoke-test runner.
+ *
+ * Uses the exact same Chasm 2.5.0 WebAssembly 3.0 interpreter on JVM that Kotlin/Native hosts embed,
+ * catching incompatible opcodes, GC/EH validation errors, missing imports, startup traps, and
+ * fuel regressions directly at build time.
+ */
+object ChasmVerifier {
+    const val DEFAULT_FUEL_BUDGET: Long = 10_000_000L
+
+    fun verify(
+        wasmBytes: ByteArray,
+        instantiateModule: Boolean = true,
+        invokeInitialize: Boolean = true,
+        autoStubHostImports: Boolean = true,
+        mockI32Returns: Map<String, Int> = emptyMap(),
+        mockI64Returns: Map<String, Long> = emptyMap(),
+        fuelBudgetPerCall: Long = DEFAULT_FUEL_BUDGET,
+        maxInitFuel: Long? = null,
+        smokeCalls: List<SmokeCallSpec> = emptyList(),
+    ): ChasmVerificationResult {
+        val errors = mutableListOf<String>()
+        val decoded = when (val result = module(wasmBytes)) {
+            is ChasmResult.Success -> result.result
+            is ChasmResult.Error -> return ChasmVerificationResult(
+                decoded = false,
+                validated = false,
+                instantiated = false,
+                errors = listOf("Chasm decode failed: ${result.error.error}"),
+            )
+        }
+        val validated = when (val result = validate(decoded)) {
+            is ChasmResult.Success -> result.result
+            is ChasmResult.Error -> return ChasmVerificationResult(
+                decoded = true,
+                validated = false,
+                instantiated = false,
+                errors = listOf("Chasm validation failed: ${result.error.error}"),
+            )
+        }
+        if (!instantiateModule) {
+            return ChasmVerificationResult(decoded = true, validated = true, instantiated = false)
+        }
+
+        val wasmStore = store(StoreConfig(meterFuel = true))
+        addFuel(wasmStore, fuelBudgetPerCall)
+
+        val memoryHolder = arrayOfNulls<Memory>(1)
+        val stdoutLines = mutableListOf<String>()
+        val stderrLines = mutableListOf<String>()
+        val stubbedImports = mutableListOf<String>()
+        val boundImports = mutableListOf<Import>()
+
+        for (imp in validated.imports) {
+            val externalType = imp.type
+            if (externalType !is ExternalType.Function) {
+                errors.add("Cannot auto-stub non-function import '${imp.moduleName}.${imp.entityName}'.")
+                continue
+            }
+            val qualified = "${imp.moduleName}.${imp.entityName}"
+            val hostFn = if (imp.moduleName == "wasi_snapshot_preview1") {
+                buildSafeWasiFunction(imp.entityName, wasmStore, memoryHolder, stdoutLines, stderrLines)
+            } else {
+                null
+            }
+            if (hostFn != null) {
+                boundImports.add(Import(imp.moduleName, imp.entityName, function(wasmStore, externalType.functionType, hostFn)))
+                stubbedImports.add(qualified)
+                continue
+            }
+            if (!autoStubHostImports && qualified !in mockI32Returns && qualified !in mockI64Returns) {
+                errors.add("Unbound host import '$qualified' (enable autoStubHostImports or provide a mock return).")
+                continue
+            }
+            val fnType = externalType.functionType
+            val defaultFn = buildNumericStub(qualified, fnType.results.types, mockI32Returns, mockI64Returns)
+            if (defaultFn == null) {
+                errors.add("Cannot auto-stub import '$qualified' returning non-numeric value types.")
+                continue
+            }
+            boundImports.add(Import(imp.moduleName, imp.entityName, function(wasmStore, fnType, defaultFn)))
+            stubbedImports.add(qualified)
+        }
+
+        if (errors.isNotEmpty()) {
+            return ChasmVerificationResult(
+                decoded = true,
+                validated = true,
+                instantiated = false,
+                stubbedImports = stubbedImports,
+                errors = errors,
+            )
+        }
+
+        val instStartNanos = System.nanoTime()
+        val wasmInstance = when (val instResult = instance(wasmStore, validated, boundImports)) {
+            is ChasmResult.Success -> instResult.result
+            is ChasmResult.Error -> return ChasmVerificationResult(
+                decoded = true,
+                validated = true,
+                instantiated = false,
+                instantiateFuelConsumed = consumedFuel(wasmStore, fuelBudgetPerCall),
+                instantiateDurationMicros = (System.nanoTime() - instStartNanos) / 1_000.0,
+                stubbedImports = stubbedImports,
+                errors = listOf("Chasm instantiation failed: ${instResult.error.error}"),
+            )
+        }
+        val instantiateFuel = consumedFuel(wasmStore, fuelBudgetPerCall)
+        val instantiateMicros = (System.nanoTime() - instStartNanos) / 1_000.0
+
+        val exportedList = exports(wasmInstance)
+        memoryHolder[0] = exportedList.firstOrNull { it.name == "memory" }?.value as? Memory
+
+        fun runCall(exportName: String, args: List<ExecutionValue>, budget: Long): SmokeCallOutcome {
+            resetFuel(wasmStore)
+            addFuel(wasmStore, budget)
+            val startNanos = System.nanoTime()
+            val callResult = try {
+                invoke(wasmStore, wasmInstance, exportName, args)
+            } catch (exit: ProcExitSignal) {
+                val elapsedMicros = (System.nanoTime() - startNanos) / 1_000.0
+                val consumed = consumedFuel(wasmStore, budget)
+                return SmokeCallOutcome(
+                    exportName = exportName,
+                    ok = exit.code == 0,
+                    returnI32 = exit.code,
+                    fuelConsumed = consumed,
+                    durationMicros = elapsedMicros,
+                    error = if (exit.code == 0) null else "proc_exit(${exit.code})",
+                )
+            }
+            val elapsedMicros = (System.nanoTime() - startNanos) / 1_000.0
+            val consumed = consumedFuel(wasmStore, budget)
+            return when (callResult) {
+                is ChasmResult.Success -> {
+                    val i32 = (callResult.result.firstOrNull() as? NumberValue.I32)?.value
+                    SmokeCallOutcome(
+                        exportName = exportName,
+                        ok = true,
+                        returnI32 = i32,
+                        fuelConsumed = consumed,
+                        durationMicros = elapsedMicros,
+                    )
+                }
+                is ChasmResult.Error -> SmokeCallOutcome(
+                    exportName = exportName,
+                    ok = false,
+                    fuelConsumed = consumed,
+                    durationMicros = elapsedMicros,
+                    error = callResult.error.error,
+                )
+            }
+        }
+
+        val exportNames = exportedList.map { it.name }.toSet()
+        var initOutcome: SmokeCallOutcome? = null
+        if (invokeInitialize && "_initialize" in exportNames) {
+            val outcome = runCall("_initialize", emptyList(), fuelBudgetPerCall)
+            initOutcome = outcome
+            if (!outcome.ok) {
+                errors.add("Reactor '_initialize' failed: ${outcome.error}")
+            } else if (maxInitFuel != null && outcome.fuelConsumed > maxInitFuel) {
+                errors.add(
+                    "Reactor '_initialize' consumed ${outcome.fuelConsumed} fuel, exceeding budget of $maxInitFuel.",
+                )
+            }
+        }
+
+        val totalInitFuel = instantiateFuel + (initOutcome?.fuelConsumed ?: 0L)
+        if (errors.isEmpty() && maxInitFuel != null && totalInitFuel > maxInitFuel) {
+            errors.add("Startup (instantiate + _initialize) consumed $totalInitFuel fuel, exceeding budget of $maxInitFuel.")
+        }
+
+        val callOutcomes = mutableListOf<SmokeCallOutcome>()
+        if (errors.isEmpty()) {
+            for (spec in smokeCalls) {
+                if (spec.exportName !in exportNames) {
+                    val outcome = SmokeCallOutcome(spec.exportName, ok = false, error = "Export not found")
+                    callOutcomes.add(outcome)
+                    errors.add("Smoke call failed: export '${spec.exportName}' not found.")
+                    continue
+                }
+                val args = spec.intArgs.map { NumberValue.I32(it) }
+                val outcome = runCall(spec.exportName, args, fuelBudgetPerCall)
+                callOutcomes.add(outcome)
+                if (spec.expectTrap) {
+                    if (outcome.ok) {
+                        errors.add(
+                            "Smoke call '${spec.exportName}(${spec.intArgs.joinToString()})' succeeded with ${outcome.returnI32}, expected a trap.",
+                        )
+                    }
+                } else if (!outcome.ok) {
+                    errors.add("Smoke call '${spec.exportName}(${spec.intArgs.joinToString()})' failed: ${outcome.error}")
+                } else {
+                    if (spec.expectedI32 != null && outcome.returnI32 != spec.expectedI32) {
+                        errors.add(
+                            "Smoke call '${spec.exportName}' returned ${outcome.returnI32}, expected ${spec.expectedI32}.",
+                        )
+                    }
+                    if (spec.maxFuel != null && outcome.fuelConsumed > spec.maxFuel) {
+                        errors.add(
+                            "Smoke call '${spec.exportName}' consumed ${outcome.fuelConsumed} fuel, exceeding budget of ${spec.maxFuel}.",
+                        )
+                    }
+                }
+            }
+        }
+
+        return ChasmVerificationResult(
+            decoded = true,
+            validated = true,
+            instantiated = true,
+            instantiateFuelConsumed = instantiateFuel,
+            instantiateDurationMicros = instantiateMicros,
+            initOutcome = initOutcome,
+            callOutcomes = callOutcomes,
+            stdoutLines = stdoutLines,
+            stderrLines = stderrLines,
+            stubbedImports = stubbedImports,
+            errors = errors,
+        )
+    }
+
+    private fun consumedFuel(store: Store, budget: Long): Long {
+        val remaining = (remainingFuel(store) as? ChasmResult.Success)?.result ?: 0L
+        return (budget - remaining).coerceAtLeast(0L)
+    }
+
+    private fun buildNumericStub(
+        qualifiedName: String,
+        resultTypes: List<ValueType>,
+        mockI32: Map<String, Int>,
+        mockI64: Map<String, Long>,
+    ): HostFunction? {
+        if (resultTypes.any { it !is ValueType.Number }) return null
+        return HostFunction { _, results ->
+            for (index in resultTypes.indices) {
+                val numberType = (resultTypes[index] as ValueType.Number).numberType
+                when (numberType) {
+                    NumberType.I32 -> results.writeI32(index, if (index == 0) mockI32[qualifiedName] ?: 0 else 0)
+                    NumberType.I64 -> results.writeI64(index, if (index == 0) mockI64[qualifiedName] ?: 0L else 0L)
+                    NumberType.F32 -> results.writeF32(index, 0f)
+                    NumberType.F64 -> results.writeF64(index, 0.0)
+                }
+            }
+        }
+    }
+
+    private class ProcExitSignal(val code: Int) : RuntimeException("proc_exit($code)")
+
+    private fun buildSafeWasiFunction(
+        name: String,
+        store: Store,
+        memoryHolder: Array<Memory?>,
+        stdoutLines: MutableList<String>,
+        stderrLines: MutableList<String>,
+    ): HostFunction? {
+        fun writeI32Mem(offset: Int, value: Int): Boolean {
+            val mem = memoryHolder[0] ?: return false
+            val data = byteArrayOf(
+                (value and 0xFF).toByte(),
+                ((value ushr 8) and 0xFF).toByte(),
+                ((value ushr 16) and 0xFF).toByte(),
+                ((value ushr 24) and 0xFF).toByte(),
+            )
+            return writeBytes(store, mem, offset, data) is ChasmResult.Success
+        }
+
+        fun writeI64Mem(offset: Int, value: Long): Boolean {
+            val mem = memoryHolder[0] ?: return false
+            val data = ByteArray(8) { i -> ((value ushr (i * 8)) and 0xFFL).toByte() }
+            return writeBytes(store, mem, offset, data) is ChasmResult.Success
+        }
+
+        fun readMem(offset: Int, length: Int): ByteArray? {
+            if (offset < 0 || length < 0 || length > 1_048_576) return null
+            val mem = memoryHolder[0] ?: return null
+            if (length == 0) return ByteArray(0)
+            val buf = ByteArray(length)
+            return if (readBytes(store, mem, buf, offset, length) is ChasmResult.Success) buf else null
+        }
+
+        return when (name) {
+            "clock_res_get" -> HostFunction { params, results ->
+                val ok = writeI64Mem(params.readI32(1), 1L)
+                results.writeI32(0, if (ok) 0 else 21)
+            }
+            "clock_time_get" -> HostFunction { params, results ->
+                val ok = writeI64Mem(params.readI32(2), 1_700_000_000_000_000_000L)
+                results.writeI32(0, if (ok) 0 else 21)
+            }
+            "random_get" -> HostFunction { params, results ->
+                val ptr = params.readI32(0)
+                val len = params.readI32(1)
+                val mem = memoryHolder[0]
+                if (mem == null || len < 0 || len > 65_536) {
+                    results.writeI32(0, 28)
+                } else {
+                    val data = ByteArray(len) { i -> (i * 31 + 7).toByte() }
+                    results.writeI32(0, if (writeBytes(store, mem, ptr, data) is ChasmResult.Success) 0 else 21)
+                }
+            }
+            "fd_write" -> HostFunction { params, results ->
+                val fd = params.readI32(0)
+                val iovsPtr = params.readI32(1)
+                val iovsLen = params.readI32(2)
+                val nwrittenPtr = params.readI32(3)
+                if (fd != 1 && fd != 2) {
+                    results.writeI32(0, 8) // EBADF
+                    return@HostFunction
+                }
+                val desc = readMem(iovsPtr, iovsLen * 8)
+                if (desc == null) {
+                    results.writeI32(0, 21)
+                    return@HostFunction
+                }
+                var total = 0
+                val text = StringBuilder()
+                for (i in 0 until iovsLen) {
+                    val base = i * 8
+                    val slicePtr = (desc[base].toInt() and 0xFF) or
+                        ((desc[base + 1].toInt() and 0xFF) shl 8) or
+                        ((desc[base + 2].toInt() and 0xFF) shl 16) or
+                        ((desc[base + 3].toInt() and 0xFF) shl 24)
+                    val sliceLen = (desc[base + 4].toInt() and 0xFF) or
+                        ((desc[base + 5].toInt() and 0xFF) shl 8) or
+                        ((desc[base + 6].toInt() and 0xFF) shl 16) or
+                        ((desc[base + 7].toInt() and 0xFF) shl 24)
+                    val bytes = readMem(slicePtr, sliceLen)
+                    if (bytes == null) {
+                        results.writeI32(0, 21)
+                        return@HostFunction
+                    }
+                    text.append(String(bytes, Charsets.UTF_8))
+                    total += sliceLen
+                }
+                if (!writeI32Mem(nwrittenPtr, total)) {
+                    results.writeI32(0, 21)
+                    return@HostFunction
+                }
+                val target = if (fd == 1) stdoutLines else stderrLines
+                for (line in text.toString().replace("\r\n", "\n").split('\n')) {
+                    if (line.isNotEmpty() && target.size < 256) target.add(line)
+                }
+                results.writeI32(0, 0)
+            }
+            "args_sizes_get", "environ_sizes_get" -> HostFunction { params, results ->
+                val ok = writeI32Mem(params.readI32(0), 0) && writeI32Mem(params.readI32(1), 0)
+                results.writeI32(0, if (ok) 0 else 21)
+            }
+            "args_get", "environ_get", "sched_yield" -> HostFunction { _, results ->
+                results.writeI32(0, 0)
+            }
+            "fd_fdstat_get" -> HostFunction { params, results ->
+                val fd = params.readI32(0)
+                val outPtr = params.readI32(1)
+                val mem = memoryHolder[0]
+                if (fd != 1 && fd != 2) {
+                    results.writeI32(0, 8)
+                } else if (mem == null) {
+                    results.writeI32(0, 21)
+                } else {
+                    val stat = ByteArray(24)
+                    stat[0] = 2 // CHARACTER_DEVICE
+                    stat[8] = (1 shl 6).toByte() // RIGHT_FD_WRITE
+                    results.writeI32(0, if (writeBytes(store, mem, outPtr, stat) is ChasmResult.Success) 0 else 21)
+                }
+            }
+            "fd_read" -> HostFunction { params, results ->
+                if (params.readI32(0) != 0) {
+                    results.writeI32(0, 8)
+                } else {
+                    results.writeI32(0, if (writeI32Mem(params.readI32(3), 0)) 0 else 21)
+                }
+            }
+            "fd_prestat_get", "fd_prestat_dir_name", "fd_close" -> HostFunction { _, results ->
+                results.writeI32(0, 8)
+            }
+            "fd_seek" -> HostFunction { params, results ->
+                val fd = params.readI32(0)
+                results.writeI32(0, if (fd in 0..2) 70 else 8)
+            }
+            "path_open" -> HostFunction { _, results ->
+                results.writeI32(0, 63) // EPERM
+            }
+            "poll_oneoff" -> HostFunction { _, results ->
+                results.writeI32(0, 52) // ENOSYS
+            }
+            "proc_exit" -> HostFunction { params, _ ->
+                throw ProcExitSignal(params.readI32(0))
+            }
+            else -> null
+        }
+    }
+}

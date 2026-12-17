@@ -1,0 +1,266 @@
+package com.xalitoria.k2wasm.gradle
+
+import com.xalitoria.k2wasm.core.OptimizationProfile
+import com.xalitoria.k2wasm.core.WasmContract
+import com.xalitoria.k2wasm.core.WasmEntityKind
+import com.xalitoria.k2wasm.core.WasmRuntimeTarget
+import org.gradle.api.Action
+import org.gradle.api.Project
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.file.ProjectLayout
+import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.model.ObjectFactory
+import org.gradle.api.provider.ListProperty
+import org.gradle.api.provider.MapProperty
+import org.gradle.api.provider.Property
+import org.gradle.api.provider.SetProperty
+import org.gradle.api.tasks.Nested
+import java.io.File
+import java.io.Serializable
+import javax.inject.Inject
+
+/** Whether to emit a WASI reactor (`_initialize`) or a WASI command executable (`_start`). */
+enum class WasmBinaryKind {
+    /** Emits a reactor module exporting `_initialize()` (ideal for plugins, mods, and embedded libraries). */
+    LIBRARY,
+
+    /** Emits a command executable exporting `_start()`. */
+    EXECUTABLE,
+}
+
+/** Root `k2wasm { ... }` Gradle DSL extension. */
+abstract class K2WasmExtension @Inject constructor(
+    objects: ObjectFactory,
+    project: Project,
+) {
+    /** Output base name for the compiled `.wasm` artifact (defaults to `project.name`). */
+    val moduleName: Property<String> = objects.property(String::class.java).convention(project.name)
+
+    /** Output file name placed inside [outputDirectory] (defaults to `<moduleName>.wasm`). */
+    val outputFileName: Property<String> = objects.property(String::class.java)
+        .convention(moduleName.map { "$it.wasm" })
+
+    /** Directory receiving the clean `.wasm`, `.wasm.sha256`, and JSON report (defaults to `build/k2wasm`). */
+    val outputDirectory: DirectoryProperty = objects.directoryProperty()
+        .convention(project.layout.buildDirectory.dir("k2wasm"))
+
+    /** Rust-inspired optimization profile (`DEBUG`, `BALANCED`, `FAST`, `TINY`, `ULTRA_TINY`). Overridable via `-Pk2wasm.profile=...`. */
+    val profile: Property<OptimizationProfile> = objects.property(OptimizationProfile::class.java)
+        .convention(
+            project.providers.gradleProperty("k2wasm.profile")
+                .map(OptimizationProfile::parse)
+                .orElse(OptimizationProfile.TINY),
+        )
+
+    /** Target WebAssembly runtime engine capability set (defaults to [WasmRuntimeTarget.PORTABLE_WASM_3]). */
+    val runtimeTarget: Property<WasmRuntimeTarget> = objects.property(WasmRuntimeTarget::class.java)
+        .convention(
+            project.providers.gradleProperty("k2wasm.target")
+                .map(WasmRuntimeTarget::parse)
+                .orElse(WasmRuntimeTarget.PORTABLE_WASM_3),
+        )
+
+    /** Reactor (`LIBRARY`, `_initialize`) vs command (`EXECUTABLE`, `_start`). Defaults to [WasmBinaryKind.LIBRARY]. */
+    val binaryKind: Property<WasmBinaryKind> = objects.property(WasmBinaryKind::class.java)
+        .convention(WasmBinaryKind.LIBRARY)
+
+    /** Automatically adds `com.xalitoria.k2wasm:k2wasm-runtime` to `commonMain` (default `true`). */
+    val addRuntimeDependency: Property<Boolean> = objects.property(Boolean::class.java).convention(true)
+
+    /** Whether to run Binaryen `wasm-opt` (default `true`). */
+    val runBinaryen: Property<Boolean> = objects.property(Boolean::class.java).convention(true)
+
+    /** Whether to write `<outputFileName>.sha256` alongside the final `.wasm` (default `true`). */
+    val emitSha256: Property<Boolean> = objects.property(Boolean::class.java).convention(true)
+
+    /** Whether to hook `k2wasmVerify` into Gradle's standard `check` lifecycle task (default `true`). */
+    val wireIntoCheck: Property<Boolean> = objects.property(Boolean::class.java).convention(true)
+
+    /** Whether to ask Kotlin/Wasm to dump IR declaration sizes for `k2wasmReport` (default `false` to keep normal builds fast). */
+    val dumpIrSizes: Property<Boolean> = objects.property(Boolean::class.java).convention(false)
+
+    // Fine-grained overrides (when unset, inherit from `profile` + `runtimeTarget`).
+    val useTrapsInsteadOfExceptions: Property<Boolean> = objects.property(Boolean::class.java)
+    val disableArrayRangeChecks: Property<Boolean> = objects.property(Boolean::class.java)
+    val disableDebugInfo: Property<Boolean> = objects.property(Boolean::class.java)
+    val disableKClassFqn: Property<Boolean> = objects.property(Boolean::class.java)
+    val enableTailCalls: Property<Boolean> = objects.property(Boolean::class.java)
+    val enableAdvancedOptimizations: Property<Boolean> = objects.property(Boolean::class.java)
+    val stripCustomSections: Property<Boolean> = objects.property(Boolean::class.java)
+    /**
+     * Drops unused Wasm Component Model exports (currently `cabi_realloc`) before Binaryen runs.
+     *
+     * Kotlin 2.5.0 exports `cabi_realloc` unconditionally on `wasmWasi` libraries, which roots
+     * `FreeListAllocator`, `ArrayList`, and `wasi_snapshot_preview1.random_get`. Defaults to `true`
+     * for non-DEBUG profiles; set to `false` when targeting the Wasm Component Model.
+     */
+    val dropComponentModelExports: Property<Boolean> = objects.property(Boolean::class.java)
+    /** Additional export names to remove before optimization (e.g. `"memory"` for pure compute modules). */
+    val dropExports: SetProperty<String> = objects.setProperty(String::class.java).convention(emptySet())
+    /**
+     * Converts Kotlin 2.5.0's Wasm `start` section into a WASI Preview 1 `_initialize` reactor
+     * export after Binaryen runs. Useful for strict reactor hosts that forbid `start` sections and
+     * invoke `_initialize()` explicitly (defaults to `false`).
+     */
+    val convertStartToInitialize: Property<Boolean> = objects.property(Boolean::class.java).convention(false)
+    val closedWorld: Property<Boolean> = objects.property(Boolean::class.java)
+    val converge: Property<Boolean> = objects.property(Boolean::class.java)
+    val fastMath: Property<Boolean> = objects.property(Boolean::class.java)
+    val ignoreImplicitTraps: Property<Boolean> = objects.property(Boolean::class.java)
+    val trapsNeverHappen: Property<Boolean> = objects.property(Boolean::class.java)
+
+    /** Custom section names to keep even when [stripCustomSections] is enabled. */
+    val preserveCustomSections: SetProperty<String> = objects.setProperty(String::class.java).convention(emptySet())
+
+    /** Extra raw flags appended to `wasm-opt`. */
+    val extraBinaryenArgs: ListProperty<String> = objects.listProperty(String::class.java).convention(emptyList())
+
+    @get:Nested
+    val ir: IrOptionsExtension = objects.newInstance(IrOptionsExtension::class.java)
+
+    @get:Nested
+    val contract: ContractExtension = objects.newInstance(ContractExtension::class.java)
+
+    @get:Nested
+    val verify: VerifyExtension = objects.newInstance(VerifyExtension::class.java)
+
+    @get:Nested
+    val bundle: BundleExtension = objects.newInstance(BundleExtension::class.java, project.layout)
+
+    fun ir(action: Action<IrOptionsExtension>) = action.execute(ir)
+    fun contract(action: Action<ContractExtension>) = action.execute(contract)
+    fun verify(action: Action<VerifyExtension>) = action.execute(verify)
+    fun bundle(action: Action<BundleExtension>) = action.execute(bundle)
+}
+
+abstract class IrOptionsExtension @Inject constructor(objects: ObjectFactory) {
+    val enabled: Property<Boolean> = objects.property(Boolean::class.java).convention(true)
+    val stripPreconditionMessages: Property<Boolean> = objects.property(Boolean::class.java)
+    val stripAssertions: Property<Boolean> = objects.property(Boolean::class.java)
+    val noAllocMode: Property<String> = objects.property(String::class.java).convention("warn")
+    val forbiddenApiMode: Property<String> = objects.property(String::class.java).convention("error")
+    val forbiddenApiPrefixes: ListProperty<String> = objects.listProperty(String::class.java).convention(emptyList())
+
+    fun forbidApi(vararg fqNamePrefixes: String) {
+        forbiddenApiPrefixes.addAll(fqNamePrefixes.toList())
+    }
+}
+
+abstract class ContractExtension @Inject constructor(objects: ObjectFactory) {
+    val allowedImportModules: SetProperty<String> = objects.setProperty(String::class.java).convention(emptySet())
+    val allowedImports: MapProperty<String, Set<String>> = objects.mapProperty(
+        String::class.java,
+        @Suppress("UNCHECKED_CAST") (Set::class.java as Class<Set<String>>),
+    ).convention(emptyMap())
+    val forbiddenImportModules: SetProperty<String> = objects.setProperty(String::class.java).convention(emptySet())
+    val forbiddenImports: SetProperty<String> = objects.setProperty(String::class.java).convention(emptySet())
+    val requiredExports: MapProperty<String, String> = objects.mapProperty(String::class.java, String::class.java).convention(emptyMap())
+    val requiredExportSignatures: MapProperty<String, String> = objects.mapProperty(String::class.java, String::class.java).convention(emptyMap())
+    val requireMemoryExport: Property<Boolean> = objects.property(Boolean::class.java).convention(false)
+    val requireReactorInitialize: Property<Boolean> = objects.property(Boolean::class.java).convention(false)
+    val forbidStartSection: Property<Boolean> = objects.property(Boolean::class.java).convention(false)
+    val forbidCustomSections: Property<Boolean> = objects.property(Boolean::class.java).convention(false)
+    val allowedCustomSections: SetProperty<String> = objects.setProperty(String::class.java).convention(emptySet())
+    val forbiddenFeatures: SetProperty<String> = objects.setProperty(String::class.java).convention(emptySet())
+    val maxRawBytes: Property<Long> = objects.property(Long::class.java)
+    val maxCompressedBytes: Property<Long> = objects.property(Long::class.java)
+    val maxInitialMemoryPages: Property<Long> = objects.property(Long::class.java)
+    val maxInitFuel: Property<Long> = objects.property(Long::class.java)
+
+    /** Allows the 18 standard sandbox-safe `wasi_snapshot_preview1` imports (no raw filesystem/sockets). */
+    fun allowSafeWasiPreview1() {
+        allowImports("wasi_snapshot_preview1", *WasmContract.SAFE_WASI_PREVIEW1_FUNCTIONS.toTypedArray())
+    }
+
+    /** Allows any import from [moduleNames]. */
+    fun allowImportModule(vararg moduleNames: String) {
+        allowedImportModules.addAll(moduleNames.toList())
+    }
+
+    /** Restricts imports from [moduleName] to the exact listed [entityNames]. */
+    fun allowImports(moduleName: String, vararg entityNames: String) {
+        val existing = allowedImports.getting(moduleName).orNull ?: emptySet()
+        allowedImports.put(moduleName, existing + entityNames.toSet())
+    }
+
+    /** Requires an export named [name] with optional [kind] and formatted [signature] (e.g. `"(i32) -> i32"`). */
+    fun requireExport(name: String, kind: WasmEntityKind? = WasmEntityKind.FUNCTION, signature: String? = null) {
+        requiredExports.put(name, kind?.name ?: "*")
+        if (signature != null) {
+            requiredExportSignatures.put(name, signature)
+        }
+    }
+}
+
+data class SmokeCallConfig(
+    val exportName: String,
+    val intArgs: List<Int> = emptyList(),
+    val expectedI32: Int? = null,
+    val expectTrap: Boolean = false,
+    val maxFuel: Long? = null,
+) : Serializable
+
+abstract class VerifyExtension @Inject constructor(objects: ObjectFactory) {
+    val enabled: Property<Boolean> = objects.property(Boolean::class.java).convention(true)
+    val runChasm: Property<Boolean> = objects.property(Boolean::class.java).convention(true)
+    val instantiateModule: Property<Boolean> = objects.property(Boolean::class.java).convention(true)
+    val invokeInitialize: Property<Boolean> = objects.property(Boolean::class.java).convention(true)
+    val autoStubHostImports: Property<Boolean> = objects.property(Boolean::class.java).convention(true)
+    val fuelBudgetPerCall: Property<Long> = objects.property(Long::class.java).convention(10_000_000L)
+    val mockI32Returns: MapProperty<String, Int> = objects.mapProperty(String::class.java, Int::class.javaObjectType).convention(emptyMap())
+    val mockI64Returns: MapProperty<String, Long> = objects.mapProperty(String::class.java, Long::class.javaObjectType).convention(emptyMap())
+    val smokeCalls: ListProperty<SmokeCallConfig> = objects.listProperty(SmokeCallConfig::class.java).convention(emptyList())
+
+    fun mockI32(qualifiedImportName: String, returnValue: Int) {
+        mockI32Returns.put(qualifiedImportName, returnValue)
+    }
+
+    fun mockI64(qualifiedImportName: String, returnValue: Long) {
+        mockI64Returns.put(qualifiedImportName, returnValue)
+    }
+
+    fun smokeCall(
+        exportName: String,
+        args: List<Int> = emptyList(),
+        expectedI32: Int? = null,
+        expectTrap: Boolean = false,
+        maxFuel: Long? = null,
+    ) {
+        smokeCalls.add(SmokeCallConfig(exportName, args, expectedI32, expectTrap, maxFuel))
+    }
+}
+
+data class BundleSourceEntry(
+    val sourcePath: String,
+    val archivePrefix: String,
+) : Serializable
+
+abstract class BundleExtension @Inject constructor(objects: ObjectFactory, private val layout: ProjectLayout) {
+    val enabled: Property<Boolean> = objects.property(Boolean::class.java).convention(false)
+    val outputFile: RegularFileProperty = objects.fileProperty()
+    val entryName: Property<String> = objects.property(String::class.java)
+    val compressionLevel: Property<Int> = objects.property(Int::class.java).convention(9)
+    val emitSha256: Property<Boolean> = objects.property(Boolean::class.java).convention(true)
+    val forbiddenArchivePrefixes: SetProperty<String> = objects.setProperty(String::class.java).convention(emptySet())
+    internal val sources: ListProperty<BundleSourceEntry> = objects.listProperty(BundleSourceEntry::class.java).convention(emptyList())
+
+    /**
+     * Includes a file or directory (recursively) into the deterministic archive.
+     *
+     * When [source] is a file, [into] sets its exact directory prefix (empty = archive root).
+     * When [source] is a directory, its contents are placed under [into] (or the directory's name when [into] is empty).
+     */
+    fun include(source: File, into: String = "") {
+        sources.add(BundleSourceEntry(source.absolutePath, into.trim('/')))
+    }
+
+    /** Convenience overload resolving a path relative to the project directory. */
+    fun include(relativePath: String, into: String = "") {
+        include(layout.projectDirectory.file(relativePath).asFile, into)
+    }
+
+    /** Rejects any bundled file whose archive path starts with one of [prefixes] (e.g. `"assets/minecraft/"`). */
+    fun forbidPathPrefix(vararg prefixes: String) {
+        forbiddenArchivePrefixes.addAll(prefixes.toList())
+    }
+}

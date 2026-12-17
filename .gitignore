@@ -1,0 +1,14 @@
+.gradle/
+.idea/
+.kotlin/
+build/
+*/build/
+samples/.gradle/
+samples/*/build/
+samples/rust-baseline/target/
+*.iml
+*.log
+*.mkmp
+*.wasm
+!**/src/test/resources/**/*.wasm
+.DS_Store
