@@ -1607,10 +1607,13 @@ class K2WasmConversionSuiteTest {
             "--configuration-cache",
         ).build()
 
-        // t01 must be pure MVP and compact in tiny profile; t03 (with CRC32 table) must also stay <= 1 KiB.
+        // t01 must stay compact and scalar-only (only sign-ext / nontrapping-fptoint from narrow_sum / sat_i32; no GC/EH/bulk-memory).
         val t01Bytes = File(workspaceDir, "t01-scalars/build/k2wasm/t01-scalars.wasm").readBytes()
         val t01Stats = WasmBinaryInspector.inspect(t01Bytes)
-        assertTrue(t01Stats.detectedFeatures().isEmpty(), "Expected t01 pure MVP, got ${t01Stats.detectedFeatures()}")
+        assertTrue(
+            t01Stats.detectedFeatures().all { it in setOf("sign-ext", "nontrapping-fptoint") },
+            "Expected t01 scalar-only features, got ${t01Stats.detectedFeatures()}",
+        )
         assertTrue(t01Stats.rawBytes <= 1024, "Expected t01 tiny <= 1024 B, got ${t01Stats.rawBytes}")
         val t03Size = File(workspaceDir, "t03-stateful-reactor/build/k2wasm/t03-stateful-reactor.wasm").length()
         assertTrue(t03Size <= 1024, "Expected t03 tiny <= 1024 B, got $t03Size")

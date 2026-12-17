@@ -1,7 +1,7 @@
 package com.xalitoria.k2wasm.gradle.tasks
 
 import com.xalitoria.k2wasm.core.ComponentPipeline
-import com.xalitoria.k2wasm.core.WasmBinaryInspector
+import com.xalitoria.k2wasm.core.ComponentizeRequest
 import com.xalitoria.k2wasm.gradle.ComponentAdapterEntry
 import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
@@ -26,202 +26,121 @@ import java.nio.file.Files
 
 /**
  * Wraps the optimized core WebAssembly module in a WebAssembly Component Model binary via
- * `wasm-tools` (`component embed`, `component new`, and optional `validate`).
+ * [ComponentPipeline.execute] (`wasm-tools`).
  */
 @CacheableTask
-abstract class K2WasmComponentizeTask : DefaultTask() {
+public abstract class K2WasmComponentizeTask : DefaultTask() {
     @get:InputFile
     @get:PathSensitive(PathSensitivity.RELATIVE)
-    abstract val coreWasmFile: RegularFileProperty
+    public abstract val coreWasmFile: RegularFileProperty
 
     @get:InputDirectory
     @get:Optional
     @get:PathSensitive(PathSensitivity.RELATIVE)
-    abstract val witDirectory: DirectoryProperty
+    public abstract val witDirectory: DirectoryProperty
 
     @get:InputFile
     @get:Optional
     @get:PathSensitive(PathSensitivity.RELATIVE)
-    abstract val witFile: RegularFileProperty
+    public abstract val witFile: RegularFileProperty
 
     @get:Input
     @get:Optional
-    abstract val world: Property<String>
+    public abstract val world: Property<String>
 
     @get:Input
     @get:Optional
-    abstract val encoding: Property<String>
+    public abstract val encoding: Property<String>
 
     @get:Input
-    abstract val witFeatures: ListProperty<String>
+    public abstract val witFeatures: ListProperty<String>
 
     @get:Input
-    abstract val extraEmbedArgs: ListProperty<String>
+    public abstract val extraEmbedArgs: ListProperty<String>
 
     @get:Input
-    abstract val extraNewArgs: ListProperty<String>
+    public abstract val extraNewArgs: ListProperty<String>
 
     @get:Internal
-    abstract val adapters: ListProperty<ComponentAdapterEntry>
+    public abstract val adapters: ListProperty<ComponentAdapterEntry>
 
     /** Relocatable adapter module/path keys matching [adapters] (never absolute host paths). */
     @get:Input
-    abstract val adapterKeys: ListProperty<String>
+    public abstract val adapterKeys: ListProperty<String>
 
     @get:InputFiles
     @get:PathSensitive(PathSensitivity.RELATIVE)
-    abstract val adapterFiles: ConfigurableFileCollection
+    public abstract val adapterFiles: ConfigurableFileCollection
 
     @get:Input
-    abstract val validate: Property<Boolean>
+    public abstract val validate: Property<Boolean>
 
     @get:Input
-    abstract val validateFeatures: ListProperty<String>
+    public abstract val validateFeatures: ListProperty<String>
 
     @get:Internal
-    abstract val wasmToolsExecutable: Property<String>
+    public abstract val wasmToolsExecutable: Property<String>
+
+    /** Relocatable `wasm-tools` version/digest fingerprint tracked as a cache input. */
+    @get:Input
+    @get:Optional
+    public abstract val wasmToolsVersion: Property<String>
 
     @get:Input
-    abstract val emitSha256: Property<Boolean>
+    public abstract val emitSha256: Property<Boolean>
 
     @get:OutputFile
-    abstract val outputComponentFile: RegularFileProperty
+    public abstract val outputComponentFile: RegularFileProperty
 
+    @get:Optional
     @get:OutputFile
-    abstract val outputSha256File: RegularFileProperty
+    public abstract val outputSha256File: RegularFileProperty
 
     @TaskAction
-    fun componentize() {
-        val coreFile = coreWasmFile.get().asFile
-        val coreStats = WasmBinaryInspector.inspect(coreFile.readBytes())
-
+    public fun componentize() {
         val witDir = witDirectory.orNull?.asFile
         val singleWit = witFile.orNull?.asFile
         if (witDir != null && singleWit != null) {
             throw GradleException("k2wasm componentize cannot set both witDirectory and witFile; choose one.")
         }
-        val witPath = witDir ?: singleWit
-        if (witPath != null && !witPath.exists()) {
-            throw GradleException("k2wasm component WIT path does not exist: ${witPath.absolutePath}")
+        val request = ComponentizeRequest(
+            coreWasmFile = coreWasmFile.get().asFile,
+            witPath = witDir ?: singleWit,
+            world = world.orNull,
+            encoding = encoding.orNull,
+            witFeatures = witFeatures.get(),
+            extraEmbedArgs = extraEmbedArgs.get(),
+            extraNewArgs = extraNewArgs.get(),
+            adapters = adapters.get().map { it.moduleName to File(it.adapterPath) },
+            validate = validate.get(),
+            validateFeatures = validateFeatures.get(),
+            wasmToolsExecutable = wasmToolsExecutable.get(),
+        )
+        val result = try {
+            ComponentPipeline.execute(request)
+        } catch (e: RuntimeException) {
+            throw GradleException(e.message ?: "k2wasm componentize failed.", e)
         }
 
-        val resolvedAdapters = adapters.get().map { entry ->
-            val file = File(entry.adapterPath)
-            if (!file.isFile) {
-                throw GradleException("k2wasm component adapter does not exist: ${file.absolutePath}")
-            }
-            entry.moduleName to file.absolutePath
+        val target = outputComponentFile.get().asFile
+        target.parentFile.mkdirs()
+        target.writeBytes(result.componentBytes)
+
+        val defaultSidecar = File("${target.absolutePath}.sha256")
+        if (emitSha256.get()) {
+            val shaFile = outputSha256File.orNull?.asFile ?: defaultSidecar
+            shaFile.parentFile.mkdirs()
+            shaFile.writeText("${result.componentStats.sha256Hex}  ${target.name}\n")
+        } else {
+            Files.deleteIfExists(defaultSidecar.toPath())
+            outputSha256File.orNull?.asFile?.let { Files.deleteIfExists(it.toPath()) }
         }
 
-        val configuredExe = wasmToolsExecutable.get()
-        val executable = ComponentPipeline.findExecutable(configuredExe)
-            ?: throw GradleException(
-                "Could not find 'wasm-tools' executable ('$configuredExe'). " +
-                    "Install it (e.g. `cargo install wasm-tools`) or configure " +
-                    "k2wasm.component.wasmToolsExecutable / -Pk2wasm.wasmTools=/path/to/wasm-tools.",
-            )
-
-        val tempDir = Files.createTempDirectory("k2wasm-componentize").toFile()
-        try {
-            val inputForNew = if (witPath != null) {
-                val embedded = File(tempDir, "embedded.wasm")
-                val embedArgs = try {
-                    ComponentPipeline.embedArgs(
-                        witPath = witPath.absolutePath,
-                        coreWasmPath = coreFile.absolutePath,
-                        outputPath = embedded.absolutePath,
-                        world = world.orNull,
-                        encoding = encoding.orNull,
-                        witFeatures = witFeatures.get(),
-                        extraArgs = extraEmbedArgs.get(),
-                    )
-                } catch (e: IllegalArgumentException) {
-                    throw GradleException(e.message ?: "Invalid k2wasm component embed configuration.", e)
-                }
-                runWasmTools(executable, embedArgs, "component embed")
-                if (!embedded.isFile) {
-                    throw GradleException("wasm-tools component embed succeeded but did not write ${embedded.absolutePath}")
-                }
-                embedded
-            } else {
-                coreFile
-            }
-
-            val stagedComponent = File(tempDir, "component.wasm")
-            val newArgs = ComponentPipeline.newArgs(
-                inputWasmPath = inputForNew.absolutePath,
-                outputPath = stagedComponent.absolutePath,
-                adapters = resolvedAdapters,
-                extraArgs = extraNewArgs.get(),
-            )
-            runWasmTools(
-                executable = executable,
-                args = newArgs,
-                step = "component new",
-                hints = ComponentPipeline.failureHints(
-                    coreStats = coreStats,
-                    hasWitInput = witPath != null,
-                    adapterModuleNames = resolvedAdapters.map { it.first },
-                ),
-            )
-            if (!stagedComponent.isFile) {
-                throw GradleException("wasm-tools component new succeeded but did not write ${stagedComponent.absolutePath}")
-            }
-
-            val componentBytes = stagedComponent.readBytes()
-            val componentStats = try {
-                WasmBinaryInspector.inspectComponent(componentBytes)
-            } catch (e: IllegalArgumentException) {
-                throw GradleException("Output of wasm-tools component new is not a valid WebAssembly Component: ${e.message}", e)
-            }
-
-            if (validate.get()) {
-                val validateArgs = ComponentPipeline.validateArgs(stagedComponent.absolutePath, validateFeatures.get())
-                runWasmTools(executable, validateArgs, "validate")
-            }
-
-            val target = outputComponentFile.get().asFile
-            target.parentFile.mkdirs()
-            target.writeBytes(componentBytes)
-
-            val shaFile = outputSha256File.get().asFile
-            if (emitSha256.get()) {
-                shaFile.parentFile.mkdirs()
-                shaFile.writeText("${componentStats.sha256Hex}  ${target.name}\n")
-            } else if (shaFile.exists()) {
-                shaFile.writeText("")
-            }
-
-            logger.lifecycle(
-                "k2wasm componentize: ${target.name} " +
-                    "(${componentStats.rawBytes} B raw, ${componentStats.deflateBytes} B deflate, " +
-                    "${componentStats.coreModuleCount} core module(s), sha256=${componentStats.sha256Hex})",
-            )
-        } finally {
-            tempDir.deleteRecursively()
-        }
-    }
-
-    private fun runWasmTools(
-        executable: File,
-        args: List<String>,
-        step: String,
-        hints: List<String> = emptyList(),
-    ) {
-        val command = listOf(executable.absolutePath) + args
-        val process = ProcessBuilder(command).redirectErrorStream(true).start()
-        val output = process.inputStream.bufferedReader().readText().trim()
-        val exitCode = process.waitFor()
-        if (exitCode != 0) {
-            val message = buildString {
-                appendLine("k2wasm 'wasm-tools $step' failed (exit $exitCode):")
-                if (output.isNotEmpty()) appendLine(output)
-                if (hints.isNotEmpty()) {
-                    appendLine("Hints:")
-                    for (hint in hints) appendLine("  - $hint")
-                }
-            }
-            throw GradleException(message.trimEnd())
-        }
+        val stats = result.componentStats
+        logger.lifecycle(
+            "k2wasm componentize: ${target.name} " +
+                "(${stats.rawBytes} B raw, ${stats.deflateBytes} B deflate, " +
+                "${stats.coreModuleCount} core module(s), sha256=${stats.sha256Hex})",
+        )
     }
 }

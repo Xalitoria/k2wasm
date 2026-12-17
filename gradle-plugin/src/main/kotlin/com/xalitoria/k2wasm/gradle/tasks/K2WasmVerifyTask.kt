@@ -1,7 +1,9 @@
 package com.xalitoria.k2wasm.gradle.tasks
 
 import com.xalitoria.k2wasm.core.AbiMetadata
+import com.xalitoria.k2wasm.core.ChasmVerificationRequest
 import com.xalitoria.k2wasm.core.ChasmVerifier
+import com.xalitoria.k2wasm.core.ContractViolationSeverity
 import com.xalitoria.k2wasm.core.ExpectedHostCall
 import com.xalitoria.k2wasm.core.HostCallMemoryCapture
 import com.xalitoria.k2wasm.core.MockMemoryWrite
@@ -12,6 +14,7 @@ import com.xalitoria.k2wasm.core.WasmEntityKind
 import com.xalitoria.k2wasm.gradle.SmokeCallConfig
 import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
+import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.provider.ListProperty
 import org.gradle.api.provider.MapProperty
@@ -20,6 +23,7 @@ import org.gradle.api.provider.SetProperty
 import org.gradle.api.tasks.CacheableTask
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputFile
+import org.gradle.api.tasks.InputFiles
 import org.gradle.api.tasks.Optional
 import org.gradle.api.tasks.OutputFile
 import org.gradle.api.tasks.PathSensitive
@@ -29,149 +33,221 @@ import java.util.Locale
 
 /** Verifies the final `.wasm` binary against the declarative [WasmContract] and Chasm 2.5.0. */
 @CacheableTask
-abstract class K2WasmVerifyTask : DefaultTask() {
+public abstract class K2WasmVerifyTask : DefaultTask() {
     @get:InputFile
     @get:PathSensitive(PathSensitivity.RELATIVE)
-    abstract val wasmFile: RegularFileProperty
+    public abstract val wasmFile: RegularFileProperty
 
     @get:Input
-    abstract val allowedImportModules: SetProperty<String>
+    public abstract val allowedImportModules: SetProperty<String>
 
     @get:Input
-    abstract val allowedImports: MapProperty<String, Set<String>>
+    public abstract val allowedImports: MapProperty<String, Set<String>>
 
     @get:Input
-    abstract val expectedImportSignatures: MapProperty<String, String>
+    public abstract val expectedImportSignatures: MapProperty<String, String>
 
     @get:Input
-    abstract val forbiddenImportModules: SetProperty<String>
+    public abstract val forbiddenImportModules: SetProperty<String>
 
     @get:Input
-    abstract val forbiddenImports: SetProperty<String>
+    public abstract val forbiddenImports: SetProperty<String>
 
     @get:Input
-    abstract val requiredExports: MapProperty<String, String>
+    public abstract val requiredExports: MapProperty<String, String>
 
     @get:Input
-    abstract val requiredExportSignatures: MapProperty<String, String>
+    public abstract val requiredExportSignatures: MapProperty<String, String>
 
     @get:Input
-    abstract val requireMemoryExport: Property<Boolean>
+    public abstract val requireMemoryExport: Property<Boolean>
 
     @get:Input
-    abstract val requireReactorInitialize: Property<Boolean>
+    public abstract val requireReactorInitialize: Property<Boolean>
 
     @get:Input
-    abstract val forbidStartSection: Property<Boolean>
+    public abstract val forbidStartSection: Property<Boolean>
 
     @get:Input
-    abstract val forbidCustomSections: Property<Boolean>
+    public abstract val forbidCustomSections: Property<Boolean>
 
     @get:Input
-    abstract val allowedCustomSections: SetProperty<String>
+    public abstract val allowedCustomSections: SetProperty<String>
 
     @get:Input
-    abstract val forbiddenFeatures: SetProperty<String>
-
-    @get:Input
-    @get:Optional
-    abstract val maxRawBytes: Property<Long>
+    public abstract val forbiddenFeatures: SetProperty<String>
 
     @get:Input
     @get:Optional
-    abstract val maxCompressedBytes: Property<Long>
+    public abstract val maxRawBytes: Property<Long>
 
     @get:Input
     @get:Optional
-    abstract val maxInitialMemoryPages: Property<Long>
+    public abstract val maxCompressedBytes: Property<Long>
 
     @get:Input
     @get:Optional
-    abstract val maxInitFuel: Property<Long>
+    public abstract val maxInitialMemoryPages: Property<Long>
 
     @get:Input
-    abstract val runChasm: Property<Boolean>
+    @get:Optional
+    public abstract val maxInitFuel: Property<Long>
 
     @get:Input
-    abstract val instantiateModule: Property<Boolean>
+    public abstract val runChasm: Property<Boolean>
 
     @get:Input
-    abstract val invokeInitialize: Property<Boolean>
+    public abstract val instantiateModule: Property<Boolean>
 
     @get:Input
-    abstract val autoStubHostImports: Property<Boolean>
+    public abstract val invokeInitialize: Property<Boolean>
 
     @get:Input
-    abstract val fuelBudgetPerCall: Property<Long>
+    public abstract val autoStubHostImports: Property<Boolean>
 
     @get:Input
-    abstract val mockI32Returns: MapProperty<String, Int>
+    @get:Optional
+    public abstract val autoProvisionImportedMemory: Property<Boolean>
 
     @get:Input
-    abstract val mockI64Returns: MapProperty<String, Long>
+    public abstract val fuelBudgetPerCall: Property<Long>
 
     @get:Input
-    abstract val profileName: Property<String>
+    @get:Optional
+    public abstract val memoryExportName: Property<String>
 
     @get:Input
-    abstract val strictInDebug: Property<Boolean>
+    @get:Optional
+    public abstract val initializeExportName: Property<String>
 
     @get:Input
-    abstract val requireDocumentedCapabilities: Property<Boolean>
+    public abstract val mockI32Returns: MapProperty<String, Int>
 
     @get:Input
-    abstract val enforceFuelBudgets: Property<Boolean>
+    public abstract val mockI64Returns: MapProperty<String, Long>
 
     @get:Input
-    abstract val mockMemoryWrites: ListProperty<MockMemoryWrite>
+    @get:Optional
+    public abstract val mockF32Returns: MapProperty<String, Float>
 
     @get:Input
-    abstract val memoryCaptures: ListProperty<HostCallMemoryCapture>
+    @get:Optional
+    public abstract val mockF64Returns: MapProperty<String, Double>
 
     @get:Input
-    abstract val expectedHostCalls: ListProperty<ExpectedHostCall>
+    @get:Optional
+    public abstract val mockVoidImports: SetProperty<String>
 
+    @get:Input
+    public abstract val profileName: Property<String>
+
+    @get:Input
+    public abstract val strictInDebug: Property<Boolean>
+
+    @get:Input
+    public abstract val requireDocumentedCapabilities: Property<Boolean>
+
+    @get:Input
+    public abstract val enforceFuelBudgets: Property<Boolean>
+
+    @get:Input
+    @get:Optional
+    public abstract val debugProfile: Property<Boolean>
+
+    @get:Input
+    @get:Optional
+    public abstract val allowIncompleteFeatureScan: Property<Boolean>
+
+    @get:Input
+    @get:Optional
+    public abstract val failOnUnusedMocks: Property<Boolean>
+
+    @get:org.gradle.api.tasks.Internal
+    public abstract val customRules: ListProperty<com.xalitoria.k2wasm.core.WasmContractRule>
+
+    /** Input count tracking `0 ↔ N` changes on [customRules] so removing all rules invalidates stale outputs. */
+    @get:Input
+    @get:Optional
+    public abstract val customRuleCount: Property<Int>
+
+    @get:org.gradle.api.tasks.Internal
+    public abstract val customHostImports: MapProperty<String, com.xalitoria.k2wasm.core.CustomHostImport>
+
+    /** Input keys tracking additions/removals on [customHostImports] so removing all hooks invalidates stale outputs. */
+    @get:Input
+    @get:Optional
+    public abstract val customHostImportNames: SetProperty<String>
+
+    @get:Input
+    public abstract val mockMemoryWrites: ListProperty<MockMemoryWrite>
+
+    @get:Input
+    public abstract val memoryCaptures: ListProperty<HostCallMemoryCapture>
+
+    @get:Input
+    public abstract val expectedHostCalls: ListProperty<ExpectedHostCall>
+
+    /** Direct single metadata file input (for standalone task callers when the file is known to exist). */
     @get:InputFile
     @get:Optional
     @get:PathSensitive(PathSensitivity.NONE)
-    abstract val sourceMetadataFile: RegularFileProperty
+    public abstract val sourceMetadataFile: RegularFileProperty
+
+    /** Optional metadata file collection (tolerates absent files on `NO-SOURCE` compilations). */
+    @get:InputFiles
+    @get:Optional
+    @get:PathSensitive(PathSensitivity.NONE)
+    public abstract val sourceMetadataFiles: ConfigurableFileCollection
 
     @get:Input
-    abstract val smokeCalls: ListProperty<SmokeCallConfig>
+    public abstract val smokeCalls: ListProperty<SmokeCallConfig>
 
     @get:OutputFile
-    abstract val verificationSummaryFile: RegularFileProperty
+    public abstract val verificationSummaryFile: RegularFileProperty
 
     @TaskAction
-    fun verify() {
+    public fun verify() {
         val bytes = wasmFile.get().asFile.readBytes()
-        val stats = WasmBinaryInspector.inspect(bytes)
-        val sourceMetadata = sourceMetadataFile.orNull?.asFile?.let(AbiMetadata::parseSourceFile)
+        val stats = try {
+            WasmBinaryInspector.inspect(bytes)
+        } catch (e: IllegalArgumentException) {
+            throw GradleException("k2wasm verify failed to inspect ${wasmFile.get().asFile.name}: ${e.message}", e)
+        }
+        val metadataFile = sourceMetadataFile.orNull?.asFile ?: sourceMetadataFiles.files.firstOrNull { it.isFile }
+        val sourceMetadata = metadataFile?.let(AbiMetadata::parseSourceFile)
         val capabilityAudit = sourceMetadata?.let { AbiMetadata.audit(it, stats) }
 
-        val baseContract = WasmContract(
-            allowedImportModules = allowedImportModules.get(),
-            allowedImports = allowedImports.get(),
-            expectedImportSignatures = expectedImportSignatures.get(),
-            forbiddenImportModules = forbiddenImportModules.get(),
-            forbiddenImports = forbiddenImports.get(),
-            requiredExports = requiredExports.get().mapValues { (_, v) ->
-                if (v == "*") null else WasmEntityKind.valueOf(v)
-            },
-            requiredExportSignatures = requiredExportSignatures.get(),
-            requireMemoryExport = requireMemoryExport.get(),
-            requireReactorInitialize = requireReactorInitialize.get(),
-            forbidStartSection = forbidStartSection.get(),
-            forbidCustomSections = forbidCustomSections.get(),
-            allowedCustomSections = allowedCustomSections.get(),
-            forbiddenFeatures = forbiddenFeatures.get(),
-            requireDocumentedCapabilities = requireDocumentedCapabilities.get(),
-            maxRawBytes = maxRawBytes.orNull,
-            maxCompressedBytes = maxCompressedBytes.orNull,
-            maxInitialMemoryPages = maxInitialMemoryPages.orNull,
-            maxInitFuel = maxInitFuel.orNull,
-        )
-        val isDebug = profileName.get().equals("debug", ignoreCase = true)
+        val baseContract = try {
+            WasmContract(
+                allowedImportModules = allowedImportModules.get(),
+                allowedImports = allowedImports.get(),
+                expectedImportSignatures = expectedImportSignatures.get(),
+                forbiddenImportModules = forbiddenImportModules.get(),
+                forbiddenImports = forbiddenImports.get(),
+                requiredExports = requiredExports.get().mapValues { (_, v) ->
+                    WasmEntityKind.parseOrWildcard(v)
+                },
+                requiredExportSignatures = requiredExportSignatures.get(),
+                requireMemoryExport = requireMemoryExport.get(),
+                requireReactorInitialize = requireReactorInitialize.get(),
+                forbidStartSection = forbidStartSection.get(),
+                forbidCustomSections = forbidCustomSections.get(),
+                allowedCustomSections = allowedCustomSections.get(),
+                forbiddenFeatures = forbiddenFeatures.get(),
+                requireDocumentedCapabilities = requireDocumentedCapabilities.get(),
+                maxRawBytes = maxRawBytes.orNull,
+                maxCompressedBytes = maxCompressedBytes.orNull,
+                maxInitialMemoryPages = maxInitialMemoryPages.orNull,
+                maxInitFuel = maxInitFuel.orNull,
+                customRules = customRules.orNull.orEmpty(),
+                memoryExportName = memoryExportName.orNull ?: "memory",
+                initializeExportName = initializeExportName.orNull ?: "_initialize",
+                allowIncompleteFeatureScan = allowIncompleteFeatureScan.orNull ?: false,
+            )
+        } catch (e: IllegalArgumentException) {
+            throw GradleException("Invalid k2wasm contract configuration: ${e.message}", e)
+        }
+        val isDebug = debugProfile.orNull ?: profileName.get().equals("debug", ignoreCase = true)
         val (contract, relaxedInDebug) = if (isDebug && !strictInDebug.get()) {
             baseContract.relaxedForDebug()
         } else {
@@ -179,12 +255,17 @@ abstract class K2WasmVerifyTask : DefaultTask() {
         }
 
         val allErrors = mutableListOf<String>()
-        allErrors.addAll(contract.evaluate(stats, capabilityAudit))
+        val detailed = contract.evaluateDetailed(stats, capabilityAudit)
+        val warnings = detailed.filter { it.severity == ContractViolationSeverity.WARNING }
+        allErrors.addAll(detailed.filter { it.severity == ContractViolationSeverity.ERROR }.map { it.message })
 
         val summary = StringBuilder()
         summary.appendLine("k2wasm verify: ${wasmFile.get().asFile.name} (${stats.rawBytes} B raw, ${stats.deflateBytes} B deflate)")
         if (relaxedInDebug.isNotEmpty()) {
             summary.appendLine("  [debug] relaxed checks: ${relaxedInDebug.joinToString()} (set contract.strictInDebug = true to enforce)")
+        }
+        for (warning in warnings) {
+            summary.appendLine("  [warn] ${warning.message}")
         }
 
         if (runChasm.get() && allErrors.isNotEmpty()) {
@@ -195,19 +276,27 @@ abstract class K2WasmVerifyTask : DefaultTask() {
             } else {
                 emptyMap()
             }
-            val chasmResult = ChasmVerifier.verify(
-                wasmBytes = bytes,
+            val initName = initializeExportName.orNull ?: "_initialize"
+            val request = ChasmVerificationRequest(
                 instantiateModule = instantiateModule.get(),
                 invokeInitialize = invokeInitialize.get(),
                 autoStubHostImports = autoStubHostImports.get(),
                 mockI32Returns = mockI32Returns.get(),
                 mockI64Returns = mockI64Returns.get(),
+                mockF32Returns = mockF32Returns.orNull.orEmpty(),
+                mockF64Returns = mockF64Returns.orNull.orEmpty(),
+                mockVoidImports = mockVoidImports.orNull.orEmpty(),
                 mockMemoryWrites = mockMemoryWrites.get(),
+                customHostImports = customHostImports.orNull.orEmpty(),
+                autoProvisionImportedMemory = autoProvisionImportedMemory.orNull ?: false,
                 memoryCaptures = memoryCaptures.get(),
                 expectedHostCalls = expectedHostCalls.get(),
                 exportFuelBudgets = fuelBudgets,
                 fuelBudgetPerCall = fuelBudgetPerCall.get(),
                 maxInitFuel = contract.maxInitFuel,
+                memoryExportName = memoryExportName.orNull ?: "memory",
+                initializeExportName = initName,
+                failOnUnusedMocks = failOnUnusedMocks.orNull ?: false,
                 smokeCalls = smokeCalls.get().map {
                     SmokeCallSpec(
                         exportName = it.exportName,
@@ -221,6 +310,7 @@ abstract class K2WasmVerifyTask : DefaultTask() {
                     )
                 },
             )
+            val chasmResult = ChasmVerifier.verify(bytes, request)
             summary.appendLine(
                 String.format(
                     Locale.US,
@@ -236,7 +326,8 @@ abstract class K2WasmVerifyTask : DefaultTask() {
                 summary.appendLine(
                     String.format(
                         Locale.US,
-                        "  _initialize(): ok=%s, fuel=%d, time=%.1f us%s",
+                        "  %s(): ok=%s, fuel=%d, time=%.1f us%s",
+                        initName,
                         init.ok,
                         init.fuelConsumed,
                         init.durationMicros,
@@ -281,6 +372,9 @@ abstract class K2WasmVerifyTask : DefaultTask() {
             }
             for (line in chasmResult.stderrLines) {
                 summary.appendLine("  [stderr] $line")
+            }
+            for (warning in chasmResult.warnings) {
+                summary.appendLine("  [warn] $warning")
             }
             allErrors.addAll(chasmResult.errors)
         }

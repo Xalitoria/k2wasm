@@ -56,7 +56,7 @@ gradlePlugin {
             id = "com.xalitoria.k2wasm"
             implementationClass = "com.xalitoria.k2wasm.gradle.K2WasmPlugin"
             displayName = "k2wasm — High-Efficiency Kotlin/Wasm Plugin"
-            description = "Optimizes, trims, inspects, and verifies Kotlin/Wasm (wasmWasi) binaries with Rust-like profiles, Binaryen pipelines, IR checks, and embedded Chasm 3.0 validation."
+            description = "Optimizes, trims, inspects, and verifies Kotlin/Wasm (wasmWasi) binaries with Rust-like profiles, Binaryen pipelines, IR checks, and embedded Chasm 2.5.0 (WebAssembly 3.0) validation."
         }
     }
 }

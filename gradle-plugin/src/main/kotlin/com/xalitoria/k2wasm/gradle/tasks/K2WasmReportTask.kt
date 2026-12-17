@@ -4,12 +4,15 @@ import com.xalitoria.k2wasm.core.AbiMetadata
 import com.xalitoria.k2wasm.core.SizeReport
 import com.xalitoria.k2wasm.core.WasmBinaryInspector
 import org.gradle.api.DefaultTask
+import org.gradle.api.GradleException
+import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.provider.Property
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputDirectory
 import org.gradle.api.tasks.InputFile
+import org.gradle.api.tasks.InputFiles
 import org.gradle.api.tasks.Optional
 import org.gradle.api.tasks.OutputFile
 import org.gradle.api.tasks.PathSensitive
@@ -19,67 +22,130 @@ import org.gradle.work.DisableCachingByDefault
 
 /** Prints a `twiggy`-style size/section/function report and writes deterministic JSON and ABI descriptor files. */
 @DisableCachingByDefault(because = "Emits a human-readable size report to Gradle output.")
-abstract class K2WasmReportTask : DefaultTask() {
+public abstract class K2WasmReportTask : DefaultTask() {
     @get:Input
-    abstract val moduleName: Property<String>
+    public abstract val moduleName: Property<String>
 
     @get:Input
-    abstract val projectVersion: Property<String>
+    public abstract val projectVersion: Property<String>
 
     @get:Input
-    abstract val outputEntryName: Property<String>
+    public abstract val outputEntryName: Property<String>
 
     @get:Input
-    abstract val profileName: Property<String>
+    public abstract val profileName: Property<String>
 
     @get:Input
-    abstract val runtimeTargetName: Property<String>
+    public abstract val runtimeTargetName: Property<String>
 
     @get:Input
-    abstract val componentMode: Property<Boolean>
+    public abstract val componentMode: Property<Boolean>
+
+    @get:Input
+    @get:Optional
+    public abstract val packedAsComponent: Property<Boolean>
 
     @get:InputDirectory
     @get:PathSensitive(PathSensitivity.RELATIVE)
-    abstract val rawWasmDirectory: DirectoryProperty
+    public abstract val rawWasmDirectory: DirectoryProperty
 
     @get:InputFile
     @get:PathSensitive(PathSensitivity.RELATIVE)
-    abstract val finalWasmFile: RegularFileProperty
+    public abstract val finalWasmFile: RegularFileProperty
+
+    @get:InputFile
+    @get:Optional
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    public abstract val componentWasmFile: RegularFileProperty
 
     @get:InputFile
     @get:Optional
     @get:PathSensitive(PathSensitivity.NONE)
-    abstract val irSizesDumpFile: RegularFileProperty
+    public abstract val irSizesDumpFile: RegularFileProperty
+
+    /** Optional IR-sizes dump collection (tolerates absent optional outputs from the link task). */
+    @get:InputFiles
+    @get:Optional
+    @get:PathSensitive(PathSensitivity.NONE)
+    public abstract val irSizesDumpFiles: ConfigurableFileCollection
+
+    @get:Input
+    @get:Optional
+    public abstract val debugProfile: Property<Boolean>
+
+    @get:Input
+    @get:Optional
+    public abstract val trapsInsteadOfExceptions: Property<Boolean>
+
+    @get:org.gradle.api.tasks.Internal
+    public abstract val extraBloatHintRules: org.gradle.api.provider.ListProperty<com.xalitoria.k2wasm.core.BloatHintRule>
+
+    /** Input count tracking `0 ↔ N` changes on [extraBloatHintRules] so removing all rules invalidates stale outputs. */
+    @get:Input
+    @get:Optional
+    public abstract val extraBloatHintRuleCount: Property<Int>
 
     @get:InputFile
     @get:Optional
     @get:PathSensitive(PathSensitivity.NONE)
-    abstract val symbolMapFile: RegularFileProperty
+    public abstract val symbolMapFile: RegularFileProperty
 
     @get:InputFile
     @get:Optional
     @get:PathSensitive(PathSensitivity.NONE)
-    abstract val sourceMetadataFile: RegularFileProperty
+    public abstract val sourceMetadataFile: RegularFileProperty
+
+    @get:InputFiles
+    @get:Optional
+    @get:PathSensitive(PathSensitivity.NONE)
+    public abstract val sourceMetadataFiles: ConfigurableFileCollection
 
     @get:OutputFile
-    abstract val reportJsonFile: RegularFileProperty
+    public abstract val reportJsonFile: RegularFileProperty
 
     @get:OutputFile
-    abstract val reportTextFile: RegularFileProperty
+    public abstract val reportTextFile: RegularFileProperty
 
     @get:OutputFile
-    abstract val abiDescriptorFile: RegularFileProperty
+    public abstract val abiDescriptorFile: RegularFileProperty
 
     @TaskAction
-    fun generateReport() {
-        val rawFile = runCatching { K2WasmOptimizeTask.findPrimaryWasmFile(rawWasmDirectory.get().asFile) }.getOrNull()
-        val rawStats = rawFile?.takeIf { it.isFile }?.let { WasmBinaryInspector.inspect(it.readBytes()) }
+    public fun generateReport() {
+        val rawDir = rawWasmDirectory.get().asFile
+        val expectedRawName = "${moduleName.get()}.wasm"
+        val rawStats = if (rawDir.isDirectory) {
+            try {
+                val rawFile = K2WasmOptimizeTask.findPrimaryWasmFile(rawDir, expectedRawName)
+                WasmBinaryInspector.inspect(rawFile.readBytes())
+            } catch (e: RuntimeException) {
+                logger.warn("[k2wasm] Could not inspect raw pre-optimization .wasm for before/after report: ${e.message}")
+                null
+            }
+        } else {
+            null
+        }
         val symbolMap = symbolMapFile.orNull?.asFile?.let(WasmBinaryInspector::parseSymbolMap).orEmpty()
         val finalStats = WasmBinaryInspector.inspect(finalWasmFile.get().asFile.readBytes(), symbolMap = symbolMap)
-        val sourceMetadata = sourceMetadataFile.orNull?.asFile?.let(AbiMetadata::parseSourceFile)
+        val componentStats = componentWasmFile.orNull?.asFile?.takeIf { it.isFile }?.let { file ->
+            WasmBinaryInspector.inspectComponent(file.readBytes())
+        }
+        val metadataFile = sourceMetadataFile.orNull?.asFile ?: sourceMetadataFiles.files.firstOrNull { it.isFile }
+        val sourceMetadata = metadataFile?.let(AbiMetadata::parseSourceFile)
         val capabilityAudit = sourceMetadata?.let { AbiMetadata.audit(it, finalStats) }
-        val hints = SizeReport.analyzeHints(finalStats, profileName.get(), capabilityAudit, componentMode = componentMode.get())
-        val topIr = irSizesDumpFile.orNull?.asFile?.takeIf { it.isFile }
+        val isDebug = debugProfile.orNull ?: profileName.get().equals("debug", ignoreCase = true)
+        val useTraps = trapsInsteadOfExceptions.orNull ?: (profileName.get().lowercase() in setOf("tiny", "ultra-tiny"))
+        val hints = SizeReport.analyzeHints(
+            finalStats,
+            profileName.get(),
+            capabilityAudit,
+            componentMode = componentMode.get(),
+            extraRules = extraBloatHintRules.orNull.orEmpty(),
+            isDebug = isDebug,
+            useTrapsInsteadOfExceptions = useTraps,
+        )
+        val resolvedIrSizes = irSizesDumpFile.orNull?.asFile?.takeIf { it.isFile }
+            ?: irSizesDumpFiles.files.firstOrNull { it.isFile }
+        val topIr = resolvedIrSizes
             ?.let { SizeReport.parseIrDeclarationSizes(it, limit = 15) }
             ?: emptyList()
 
@@ -93,6 +159,7 @@ abstract class K2WasmReportTask : DefaultTask() {
             topIrDeclarations = topIr,
             capabilityAudit = capabilityAudit,
             hints = hints,
+            componentStats = componentStats,
         )
         val json = SizeReport.formatJson(
             moduleName = moduleName.get(),
@@ -101,6 +168,7 @@ abstract class K2WasmReportTask : DefaultTask() {
             rawStats = rawStats,
             optimizedStats = finalStats,
             capabilityAudit = capabilityAudit,
+            componentStats = componentStats,
         )
         val abiJson = AbiMetadata.formatDescriptorJson(
             moduleName = moduleName.get(),
@@ -110,6 +178,8 @@ abstract class K2WasmReportTask : DefaultTask() {
             runtimeTargetName = runtimeTargetName.get(),
             stats = finalStats,
             metadata = sourceMetadata,
+            componentStats = componentStats,
+            packedAsComponent = packedAsComponent.orNull == true,
         )
 
         reportTextFile.get().asFile.apply {

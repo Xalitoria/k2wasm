@@ -1,18 +1,29 @@
 package com.xalitoria.k2wasm.gradle
 
+import com.xalitoria.k2wasm.core.BloatHintRule
+import com.xalitoria.k2wasm.core.ContractViolation
+import com.xalitoria.k2wasm.core.CustomHostImport
 import com.xalitoria.k2wasm.core.OptimizationProfile
 import com.xalitoria.k2wasm.core.WasmBinaryFormat
 import com.xalitoria.k2wasm.core.WasmBinaryInspector
+import com.xalitoria.k2wasm.core.WasmBinaryPass
+import com.xalitoria.k2wasm.core.WasmContractRule
 import com.xalitoria.k2wasm.core.WasmRuntimeTarget
 import com.xalitoria.k2wasm.gradle.tasks.K2WasmComponentizeTask
+import com.xalitoria.k2wasm.gradle.tasks.K2WasmOptimizeTask
 import com.xalitoria.k2wasm.gradle.tasks.K2WasmPackTask
+import com.xalitoria.k2wasm.gradle.tasks.K2WasmReportTask
 import com.xalitoria.k2wasm.gradle.tasks.K2WasmVerifyTask
 import org.gradle.api.GradleException
+import org.gradle.api.ProjectConfigurationException
+import org.gradle.api.internal.project.ProjectInternal
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputFiles
 import org.gradle.api.tasks.Internal
 import org.gradle.testfixtures.ProjectBuilder
 import java.io.ByteArrayOutputStream
+import java.io.File
+import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -221,8 +232,18 @@ class K2WasmPluginTest {
         assertEquals(false, extension.dropComponentModelExports.get())
         assertTrue(extension.convertStartToInitialize.get())
         assertTrue(extension.ensureReactorInitialize.get())
-        assertTrue("component-type:*" in extension.preserveCustomSections.get())
-        assertTrue("component-type:*" in extension.contract.allowedCustomSections.get())
+        assertTrue("component-type:*" in extension.resolveSettings().preserveCustomSections)
+        assertTrue("component-type:*" !in extension.preserveCustomSections.get())
+        assertTrue(
+            "component-type:*" in project.tasks.named("k2wasmVerify", K2WasmVerifyTask::class.java).get().allowedCustomSections.get(),
+        )
+        // Toggling preserveComponentTypeSections off AFTER wasmComponent() must cleanly remove component-type:*.
+        extension.component.preserveComponentTypeSections.set(false)
+        assertFalse("component-type:*" in extension.resolveSettings().preserveCustomSections)
+        assertFalse(
+            "component-type:*" in project.tasks.named("k2wasmVerify", K2WasmVerifyTask::class.java).get().allowedCustomSections.get(),
+        )
+        extension.component.preserveComponentTypeSections.set(true)
         assertEquals(witDir.canonicalFile, extension.component.witDirectory.get().asFile.canonicalFile)
         assertFalse(extension.component.witFile.isPresent)
         assertEquals(1, extension.component.adapters.get().size)
@@ -339,5 +360,206 @@ class K2WasmPluginTest {
         }
         val missingEx = assertFailsWith<GradleException> { missingTask.componentize() }
         assertTrue(missingEx.message.orEmpty().contains("cargo install wasm-tools"), missingEx.message)
+    }
+
+    @Test
+    fun `registers tasks eagerly, uses conventions for presets, and respects preserveComponentTypeSections false`() {
+        val project = ProjectBuilder.builder().withName("eager-demo").build()
+        project.pluginManager.apply("com.xalitoria.k2wasm")
+
+        // All 8 k2wasm tasks are registered eagerly before afterEvaluate.
+        for (name in listOf(
+            "k2wasmOptimize",
+            "k2wasmComponentize",
+            "k2wasmVerify",
+            "k2wasmReport",
+            "k2wasmPack",
+            "k2wasmSaveBaseline",
+            "k2wasmDiff",
+            "k2wasmBuild",
+        )) {
+            assertNotNull(project.tasks.named(name))
+        }
+
+        val ext = project.extensions.getByType(K2WasmExtension::class.java)
+        // Explicit user override BEFORE strictReactor/wasmComponent must not be clobbered.
+        ext.contract.forbidCustomSections.set(false)
+        ext.wasmComponent(requireInitialize = true, preserveComponentTypeSections = false)
+        assertFalse(ext.contract.forbidCustomSections.get())
+        assertFalse(ext.component.preserveComponentTypeSections.get())
+        assertFalse("component-type:*" in ext.preserveCustomSections.get())
+        assertFalse("component-type:*" in ext.resolveSettings().preserveCustomSections)
+
+        // Input version annotations exist on optimize/componentize tasks for relocatable caching.
+        assertTrue(K2WasmOptimizeTask::class.java.getMethod("getWasmOptVersion").isAnnotationPresent(Input::class.java))
+        assertTrue(K2WasmComponentizeTask::class.java.getMethod("getWasmToolsVersion").isAnnotationPresent(Input::class.java))
+    }
+
+    @Test
+    fun `validates parseHexBytes, findPrimaryWasmFile, stale sha256 deletion, and ir-disabled fail-fast`() {
+        assertEquals("0aff", parseHexBytes("env.x", "0x0a_ff").joinToString("") { "%02x".format(it) })
+        assertFailsWith<IllegalArgumentException> { parseHexBytes("env.x", "-1") }
+        assertFailsWith<IllegalArgumentException> { parseHexBytes("env.x", "+1") }
+        assertFailsWith<IllegalArgumentException> { parseHexBytes("env.x", "abc") }
+
+        val dir = Files.createTempDirectory("k2wasm-primary").toFile()
+        try {
+            val a = File(dir, "a.wasm").apply { writeBytes(byteArrayOf(1)) }
+            val b = File(dir, "b.wasm").apply { writeBytes(byteArrayOf(2)) }
+            assertEquals(b.absolutePath, K2WasmOptimizeTask.findPrimaryWasmFile(dir, "b.wasm").absolutePath)
+            assertFailsWith<GradleException> { K2WasmOptimizeTask.findPrimaryWasmFile(dir, "missing.wasm") }
+            assertFailsWith<GradleException> { K2WasmOptimizeTask.findPrimaryWasmFile(dir, null) }
+            assertTrue(a.delete())
+            // Missing expected filename must still fail even when only 1 other .wasm exists.
+            assertFailsWith<GradleException> { K2WasmOptimizeTask.findPrimaryWasmFile(dir, "missing.wasm") }
+            assertEquals(b.absolutePath, K2WasmOptimizeTask.findPrimaryWasmFile(dir, null).absolutePath)
+        } finally {
+            dir.deleteRecursively()
+        }
+
+        // emitSha256 = false deletes stale .sha256 instead of leaving a 0-byte file.
+        val project = ProjectBuilder.builder().withName("sha-demo").build()
+        project.pluginManager.apply("com.xalitoria.k2wasm")
+        val rawDir = project.file("build/raw").apply { mkdirs() }
+        File(rawDir, "sha-demo.wasm").writeBytes(byteArrayOf(0x00, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00))
+        val outWasm = project.file("build/out/sha-demo.wasm")
+        val staleSha = project.file("build/out/sha-demo.wasm.sha256").apply {
+            parentFile.mkdirs()
+            writeText("stale-digest  sha-demo.wasm\n")
+        }
+        val optTask = project.tasks.register("testOptNoSha", K2WasmOptimizeTask::class.java).get().apply {
+            inputDirectory.set(rawDir)
+            expectedWasmFileName.set("sha-demo.wasm")
+            dropExports.set(emptySet())
+            pruneDeadInitStringTable.set(false)
+            convertStartToInitialize.set(false)
+            ensureReactorInitialize.set(false)
+            stripCustomSections.set(false)
+            preserveCustomSections.set(emptySet())
+            postPruneArgs.set(emptyList())
+            emitSha256.set(false)
+            outputWasmFile.set(outWasm)
+            outputSha256File.set(staleSha)
+        }
+        optTask.finalizeBinary()
+        assertTrue(outWasm.isFile)
+        assertFalse(staleSha.exists(), "Stale .sha256 must be deleted when emitSha256 = false")
+
+        // ir.enabled = false + requireDocumentedCapabilities = true fails fast on evaluation.
+        val badProject = ProjectBuilder.builder().withName("bad-ir-cap").build()
+        badProject.pluginManager.apply("com.xalitoria.k2wasm")
+        val badExt = badProject.extensions.getByType(K2WasmExtension::class.java)
+        badExt.ir.enabled.set(false)
+        badExt.contract.requireDocumentedCapabilities.set(true)
+        assertFailsWith<ProjectConfigurationException> { (badProject as ProjectInternal).evaluate() }
+    }
+
+    @Test
+    fun `wires DSL extension seams, accepts any export kind, respects custom isDebug, and rejects non-WASI targetName`() {
+        val project = ProjectBuilder.builder().withName("seams-demo").build()
+        project.pluginManager.apply("com.xalitoria.k2wasm")
+        val ext = project.extensions.getByType(K2WasmExtension::class.java)
+        ext.customProfileSpec.set(OptimizationProfile.DEBUG.toSpec().copy(cliName = "my-dev"))
+        ext.configureWasmtimeTestRunner.set(false)
+        ext.customBinaryenArgs.set(listOf("-O1"))
+        ext.extraBinaryenArgs.set(listOf("--dce"))
+        ext.wasmOptExecutable.set("tools/wasm-opt")
+        ext.contract.requireExport("foo", "any")
+        ext.contract.requiredExports.put("bar", "any")
+        ext.binaryPass(WasmBinaryPass { it })
+        ext.bloatHintRule(BloatHintRule { _, _, _, _ -> listOf("hint") })
+        ext.contract.rule(WasmContractRule { listOf(ContractViolation("X", "msg")) })
+        ext.verify.hostImport("env.f", CustomHostImport { _, _ -> emptyList() })
+        ext.verify.failOnUnusedMocks.set(true)
+        ext.contract.allowIncompleteFeatureScan.set(true)
+
+        (project as ProjectInternal).evaluate()
+        val settings = ext.resolveSettings()
+        assertTrue(settings.isDebug)
+        assertEquals(null, settings.profile)
+        val verifyTask = project.tasks.named("k2wasmVerify", K2WasmVerifyTask::class.java).get()
+        val reportTask = project.tasks.named("k2wasmReport", K2WasmReportTask::class.java).get()
+        val optTask = project.tasks.named("k2wasmOptimize", K2WasmOptimizeTask::class.java).get()
+        assertTrue(verifyTask.debugProfile.get())
+        assertTrue(reportTask.debugProfile.get())
+        assertEquals(1, optTask.extraPasses.get().size)
+        assertEquals(1, optTask.extraPassCount.get())
+        assertEquals(1, reportTask.extraBloatHintRules.get().size)
+        assertEquals(1, reportTask.extraBloatHintRuleCount.get())
+        assertEquals(1, verifyTask.customRules.get().size)
+        assertEquals(1, verifyTask.customRuleCount.get())
+        assertEquals(1, verifyTask.customHostImports.get().size)
+        assertEquals(setOf("env.f"), verifyTask.customHostImportNames.get())
+        assertTrue(verifyTask.failOnUnusedMocks.get())
+        assertTrue(verifyTask.allowIncompleteFeatureScan.get())
+
+        // Non-WASI targetName must fail clearly during evaluation.
+        val badTargetProj = ProjectBuilder.builder().withName("bad-target").build()
+        badTargetProj.pluginManager.apply("com.xalitoria.k2wasm")
+        badTargetProj.extensions.getByType(org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension::class.java).jvm("notWasi")
+        badTargetProj.extensions.getByType(K2WasmExtension::class.java).targetName.set("notWasi")
+        assertFailsWith<ProjectConfigurationException> { (badTargetProj as ProjectInternal).evaluate() }
+
+        // Blank targetName falls back cleanly to "wasmWasi" before evaluation, and adopts an existing custom WASI target.
+        val blankTargetProj = ProjectBuilder.builder().withName("blank-target").build()
+        blankTargetProj.pluginManager.apply("com.xalitoria.k2wasm")
+        val blankExt = blankTargetProj.extensions.getByType(K2WasmExtension::class.java)
+        blankExt.targetName.set("   ")
+        assertEquals("wasmWasi", blankExt.effectiveTargetName.get())
+        val blankAdoptedProj = ProjectBuilder.builder().withName("blank-adopted").build()
+        blankAdoptedProj.pluginManager.apply("com.xalitoria.k2wasm")
+        val blankAdoptedKmp = blankAdoptedProj.extensions.getByType(org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension::class.java)
+        @OptIn(org.jetbrains.kotlin.gradle.ExperimentalWasmDsl::class)
+        blankAdoptedKmp.wasmWasi("server")
+        val blankAdoptedExt = blankAdoptedProj.extensions.getByType(K2WasmExtension::class.java)
+        blankAdoptedExt.targetName.set("   ")
+        blankAdoptedExt.targetName.finalizeValue()
+        blankAdoptedExt.addRuntimeDependency.set(false)
+        (blankAdoptedProj as ProjectInternal).evaluate()
+        assertEquals("server", blankAdoptedExt.effectiveTargetName.get())
+        assertEquals(listOf("metadata", "server"), blankAdoptedKmp.targets.map { it.name }.sorted())
+
+        // Unset finalized targetName also evaluates cleanly without throwing and exposes the adopted target.
+        val unsetFinalProj = ProjectBuilder.builder().withName("unset-final").build()
+        unsetFinalProj.pluginManager.apply("com.xalitoria.k2wasm")
+        val unsetFinalKmp = unsetFinalProj.extensions.getByType(org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension::class.java)
+        @OptIn(org.jetbrains.kotlin.gradle.ExperimentalWasmDsl::class)
+        unsetFinalKmp.wasmWasi("server")
+        val unsetFinalExt = unsetFinalProj.extensions.getByType(K2WasmExtension::class.java)
+        unsetFinalExt.targetName.finalizeValue()
+        unsetFinalExt.addRuntimeDependency.set(false)
+        (unsetFinalProj as ProjectInternal).evaluate()
+        assertEquals("server", unsetFinalExt.effectiveTargetName.get())
+
+        // Relative File arguments in bundle.include and component.adapt resolve against projectDir, not JVM CWD.
+        blankExt.bundle.include(java.io.File("manifest.toml"))
+        blankExt.component.adapt(java.io.File("adapter.wasm"))
+        blankExt.component.adapt("wasi", java.io.File("wasi.wasm"))
+        assertEquals(java.io.File(blankTargetProj.projectDir, "manifest.toml").absolutePath, blankExt.bundle.sources.get().single().sourcePath)
+        assertEquals(
+            listOf(
+                java.io.File(blankTargetProj.projectDir, "adapter.wasm").absolutePath,
+                java.io.File(blankTargetProj.projectDir, "wasi.wasm").absolutePath,
+            ),
+            blankExt.component.adapters.get().map { it.adapterPath },
+        )
+
+        // Custom profile spec propagates useTrapsInsteadOfExceptions to k2wasmReport.
+        blankExt.customProfileSpec.set(
+            com.xalitoria.k2wasm.core.OptimizationProfile.BALANCED.toSpec().copy(
+                cliName = "custom-traps",
+                useTrapsInsteadOfExceptions = true,
+            ),
+        )
+        assertEquals(true, blankTargetProj.tasks.named("k2wasmReport", K2WasmReportTask::class.java).get().trapsInsteadOfExceptions.get())
+
+        // Standalone (non-bundled) component build uses component filename as abi.json entry even if bundle.entryName is set.
+        val compProj = ProjectBuilder.builder().withName("comp-entry").build()
+        compProj.pluginManager.apply("com.xalitoria.k2wasm")
+        val compExt = compProj.extensions.getByType(K2WasmExtension::class.java)
+        compExt.wasmComponent()
+        compExt.bundle.entryName.set("ignored-when-unbundled.wasm")
+        val compReport = compProj.tasks.named("k2wasmReport", K2WasmReportTask::class.java).get()
+        assertEquals("comp-entry.component.wasm", compReport.outputEntryName.get())
     }
 }
