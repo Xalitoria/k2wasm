@@ -59,7 +59,7 @@ class ScratchBufferTest {
     }
 
     @Test
-    fun `rejects negative capacity consistently and supports unsigned, utf8, and varint cursor ops`() {
+    fun `rejects negative capacity consistently and supports unsigned utf8 and varint cursor ops`() {
         assertFailsWith<IndexOutOfBoundsException> { withScratchBuffer(-1) { } }
 
         withScratchBuffer(capacityBytes = 128) { buffer ->
@@ -151,7 +151,7 @@ class ScratchBufferTest {
     }
 
     @Test
-    fun `handles zero capacity, unaligned reads, IEEE-754 specials, UTF-8 edge cases, nesting, and large buffers`() {
+    fun `handles zero capacity unaligned reads IEEE-754 specials UTF-8 edge cases nesting and large buffers`() {
         withScratchBuffer(capacityBytes = 0) { empty ->
             assertEquals(0, empty.capacityBytes)
             assertEquals(empty.baseAddress, empty.addressAt(0))
@@ -252,5 +252,82 @@ class ScratchBufferTest {
                 assertEquals(value, cursor.readVarInt(), "round-trip for $value")
             }
         }
+    }
+
+    @Test
+    fun `round trips big-endian primitives on ScratchBuffer and ScratchCursor`(): Unit {
+        withScratchBuffer(capacityBytes = 128) { buffer ->
+            buffer.putShortBe(0, 0x1234)
+            assertEquals(0x12.toByte(), buffer.getByte(0))
+            assertEquals(0x34.toByte(), buffer.getByte(1))
+            assertEquals(0x1234.toShort(), buffer.getShortBe(0))
+
+            buffer.putIntBe(2, 0x0102_0304)
+            assertEquals(0x01.toByte(), buffer.getByte(2))
+            assertEquals(0x04.toByte(), buffer.getByte(5))
+            assertEquals(0x0102_0304, buffer.getIntBe(2))
+
+            buffer.putLongBe(6, 0x0102_0304_0506_0708L)
+            assertEquals(0x01.toByte(), buffer.getByte(6))
+            assertEquals(0x08.toByte(), buffer.getByte(13))
+            assertEquals(0x0102_0304_0506_0708L, buffer.getLongBe(6))
+
+            buffer.putFloatBe(15, -0.0f)
+            assertEquals((-0.0f).toRawBits(), buffer.getFloatBe(15).toRawBits())
+            buffer.putFloatBe(19, 12.5f)
+            assertEquals(12.5f, buffer.getFloatBe(19))
+
+            buffer.putDoubleBe(23, -42.75)
+            assertEquals(-42.75, buffer.getDoubleBe(23))
+            buffer.putDoubleBe(31, Double.NaN)
+            assertTrue(buffer.getDoubleBe(31).isNaN())
+
+            assertFailsWith<IndexOutOfBoundsException> { buffer.getShortBe(127) }
+            assertFailsWith<IndexOutOfBoundsException> { buffer.putIntBe(125, 1) }
+            assertFailsWith<IndexOutOfBoundsException> { buffer.getLongBe(121) }
+
+            buffer.withCursor(startOffset = 40, limitOffset = 72) { cursor ->
+                cursor.writeShortBe(0xBEEF.toShort())
+                cursor.writeIntBe(0xCAFE_BABE.toInt())
+                cursor.writeLongBe(-0x1122_3344_5566_7788L)
+                cursor.writeFloatBe(3.25f)
+                cursor.writeDoubleBe(99.125)
+                assertEquals(6, cursor.remaining)
+                assertFailsWith<IndexOutOfBoundsException> { cursor.writeLongBe(0L) }
+
+                cursor.reset()
+                assertEquals(0xBEEF, cursor.readUShortBe())
+                assertEquals(0xCAFE_BABEL, cursor.readUIntBe())
+                assertEquals(-0x1122_3344_5566_7788L, cursor.readLongBe())
+                assertEquals(3.25f, cursor.readFloatBe())
+                assertEquals(99.125, cursor.readDoubleBe())
+                assertFailsWith<IndexOutOfBoundsException> { cursor.readDoubleBe() }
+            }
+        }
+    }
+
+    @Test
+    fun `allocates reusable ScratchBuffer with persistence disjointness and bounds checks`(): Unit {
+        assertFailsWith<IndexOutOfBoundsException> { allocateScratchBuffer(-1) }
+        val empty = allocateScratchBuffer(0)
+        assertEquals(0, empty.capacityBytes)
+        assertFailsWith<IndexOutOfBoundsException> { empty.getByte(0) }
+
+        val first = allocateScratchBuffer(64)
+        val second = allocateScratchBuffer(64)
+        first.putLongBe(0, 0x1122_3344_5566_7788L)
+        first.putIntLe(60, 123_456)
+        second.putLongBe(0, 0x7766_5544_3322_1100L)
+
+        withScratchBuffer(64) { scoped ->
+            scoped.putLongBe(0, 0x0F0E_0D0C_0B0A_0908L)
+            assertEquals(0x0F0E_0D0C_0B0A_0908L, scoped.getLongBe(0))
+        }
+
+        // Neither the second reusable buffer nor the scoped buffer may clobber the first.
+        assertEquals(0x1122_3344_5566_7788L, first.getLongBe(0))
+        assertEquals(123_456, first.getIntLe(60))
+        assertEquals(0x7766_5544_3322_1100L, second.getLongBe(0))
+        assertFailsWith<IndexOutOfBoundsException> { first.getByte(64) }
     }
 }

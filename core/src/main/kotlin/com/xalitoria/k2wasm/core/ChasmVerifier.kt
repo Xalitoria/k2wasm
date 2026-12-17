@@ -18,7 +18,10 @@ import io.github.charlietap.chasm.embedding.shapes.Store
 import io.github.charlietap.chasm.embedding.store
 import io.github.charlietap.chasm.embedding.validate
 import io.github.charlietap.chasm.host.HostFunction
+import io.github.charlietap.chasm.host.readF32
+import io.github.charlietap.chasm.host.readF64
 import io.github.charlietap.chasm.host.readI32
+import io.github.charlietap.chasm.host.readI64
 import io.github.charlietap.chasm.host.writeF32
 import io.github.charlietap.chasm.host.writeF64
 import io.github.charlietap.chasm.host.writeI32
@@ -85,6 +88,120 @@ data class MockMemoryWrite(
     }
 }
 
+/** Requests snapshotting a `(ptr, len)` slice of guest linear memory when [qualifiedImportName] is called. */
+data class HostCallMemoryCapture(
+    val qualifiedImportName: String,
+    val ptrParamIndex: Int = 0,
+    val lenParamIndex: Int = 1,
+) : Serializable
+
+/** Snapshot of guest linear-memory bytes read during a recorded host-import invocation. */
+data class CapturedMemorySlice(
+    val ptrParamIndex: Int,
+    val lenParamIndex: Int,
+    val bytes: ByteArray,
+) : Serializable {
+    fun toHex(): String = bytes.toHexStringLower()
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is CapturedMemorySlice) return false
+        return ptrParamIndex == other.ptrParamIndex &&
+            lenParamIndex == other.lenParamIndex &&
+            bytes.contentEquals(other.bytes)
+    }
+
+    override fun hashCode(): Int {
+        var result = ptrParamIndex
+        result = 31 * result + lenParamIndex
+        result = 31 * result + bytes.contentHashCode()
+        return result
+    }
+}
+
+/** A single outbound call from the guest module to a bound host import during verification. */
+data class RecordedHostCall(
+    val qualifiedImportName: String,
+    val args: List<WasmValue?> = emptyList(),
+    val memorySlices: List<CapturedMemorySlice> = emptyList(),
+) : Serializable {
+    fun format(): String {
+        val argsText = args.joinToString(", ") { it?.format() ?: "<ref>" }
+        if (memorySlices.isEmpty()) return "$qualifiedImportName($argsText)"
+        val slicesText = memorySlices.joinToString(", ") { "[${it.ptrParamIndex}:${it.lenParamIndex}]=0x${it.toHex()}" }
+        return "$qualifiedImportName($argsText) {$slicesText}"
+    }
+}
+
+/**
+ * Assertion over outbound host-import calls captured by [ChasmVerifier].
+ *
+ * When [expectedCount] is `null`, at least one matching call is required; set `expectedCount = 0`
+ * to assert that no matching call occurred. When [expectedBytes] is non-null, [ptrParamIndex] and
+ * [lenParamIndex] must be provided so [ChasmVerifier] snapshots the slice from guest linear memory
+ * at invocation time (before a subsequent call can overwrite the scratch buffer).
+ */
+data class ExpectedHostCall(
+    val qualifiedImportName: String,
+    val expectedArgs: List<WasmValue>? = null,
+    val expectedCount: Int? = null,
+    val ptrParamIndex: Int? = null,
+    val lenParamIndex: Int? = null,
+    val expectedBytes: ByteArray? = null,
+) : Serializable {
+    init {
+        require(expectedCount == null || expectedCount >= 0) {
+            "expectedCount for '$qualifiedImportName' must be >= 0 (got $expectedCount)."
+        }
+        require((ptrParamIndex == null) == (lenParamIndex == null)) {
+            "ptrParamIndex and lenParamIndex for '$qualifiedImportName' must both be set or both be null."
+        }
+        require(expectedBytes == null || ptrParamIndex != null) {
+            "expectedBytes for '$qualifiedImportName' requires both ptrParamIndex and lenParamIndex."
+        }
+    }
+
+    fun formatMatcher(): String {
+        val argsText = expectedArgs?.joinToString(", ") { it.format() } ?: "*"
+        val bytesText = expectedBytes?.let { " [${ptrParamIndex}:${lenParamIndex}]=0x${it.toHexStringLower()}" } ?: ""
+        return "$qualifiedImportName($argsText)$bytesText"
+    }
+
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is ExpectedHostCall) return false
+        return qualifiedImportName == other.qualifiedImportName &&
+            expectedArgs == other.expectedArgs &&
+            expectedCount == other.expectedCount &&
+            ptrParamIndex == other.ptrParamIndex &&
+            lenParamIndex == other.lenParamIndex &&
+            ((expectedBytes == null && other.expectedBytes == null) ||
+                (expectedBytes != null && other.expectedBytes != null && expectedBytes.contentEquals(other.expectedBytes)))
+    }
+
+    override fun hashCode(): Int {
+        var result = qualifiedImportName.hashCode()
+        result = 31 * result + (expectedArgs?.hashCode() ?: 0)
+        result = 31 * result + (expectedCount ?: 0)
+        result = 31 * result + (ptrParamIndex ?: 0)
+        result = 31 * result + (lenParamIndex ?: 0)
+        result = 31 * result + (expectedBytes?.contentHashCode() ?: 0)
+        return result
+    }
+}
+
+private fun ByteArray.toHexStringLower(): String {
+    if (isEmpty()) return ""
+    val hex = "0123456789abcdef"
+    val chars = CharArray(size * 2)
+    for (i in indices) {
+        val b = this[i].toInt() and 0xFF
+        chars[i * 2] = hex[b ushr 4]
+        chars[i * 2 + 1] = hex[b and 0x0F]
+    }
+    return String(chars)
+}
+
 /** A single smoke-test invocation executed inside Chasm 2.5.0 during verification. */
 data class SmokeCallSpec(
     val exportName: String,
@@ -94,6 +211,7 @@ data class SmokeCallSpec(
     val maxFuel: Long? = null,
     val wasmArgs: List<WasmValue>? = null,
     val expectedValue: WasmValue? = null,
+    val expectedHostCalls: List<ExpectedHostCall> = emptyList(),
 ) {
     fun effectiveArgs(): List<WasmValue> = wasmArgs ?: intArgs.map { WasmValue.I32(it) }
     fun effectiveExpected(): WasmValue? = expectedValue ?: expectedI32?.let { WasmValue.I32(it) }
@@ -110,6 +228,7 @@ data class SmokeCallOutcome(
     val trapReason: String? = null,
     val fuelConsumed: Long = 0L,
     val durationMicros: Double = 0.0,
+    val recordedCalls: List<RecordedHostCall> = emptyList(),
     val error: String? = null,
 )
 
@@ -122,6 +241,7 @@ data class ChasmVerificationResult(
     val instantiateDurationMicros: Double = 0.0,
     val initOutcome: SmokeCallOutcome? = null,
     val callOutcomes: List<SmokeCallOutcome> = emptyList(),
+    val recordedCalls: List<RecordedHostCall> = emptyList(),
     val stdoutLines: List<String> = emptyList(),
     val stderrLines: List<String> = emptyList(),
     val stubbedImports: List<String> = emptyList(),
@@ -148,6 +268,8 @@ object ChasmVerifier {
         mockI32Returns: Map<String, Int> = emptyMap(),
         mockI64Returns: Map<String, Long> = emptyMap(),
         mockMemoryWrites: List<MockMemoryWrite> = emptyList(),
+        memoryCaptures: List<HostCallMemoryCapture> = emptyList(),
+        expectedHostCalls: List<ExpectedHostCall> = emptyList(),
         exportFuelBudgets: Map<String, Long> = emptyMap(),
         fuelBudgetPerCall: Long = DEFAULT_FUEL_BUDGET,
         maxInitFuel: Long? = null,
@@ -184,6 +306,25 @@ object ChasmVerifier {
         val stderrLines = mutableListOf<String>()
         val stubbedImports = mutableListOf<String>()
         val boundImports = mutableListOf<Import>()
+        val allRecordedCalls = mutableListOf<RecordedHostCall>()
+        val activeCallLogHolder = arrayOfNulls<MutableList<RecordedHostCall>>(1)
+        val capturesByImport = LinkedHashMap<String, MutableSet<Pair<Int, Int>>>()
+        fun registerCapture(qualifiedName: String, ptrIdx: Int, lenIdx: Int) {
+            capturesByImport.getOrPut(qualifiedName) { LinkedHashSet() }.add(ptrIdx to lenIdx)
+        }
+        for (cap in memoryCaptures) registerCapture(cap.qualifiedImportName, cap.ptrParamIndex, cap.lenParamIndex)
+        for (exp in expectedHostCalls) {
+            if (exp.ptrParamIndex != null && exp.lenParamIndex != null) {
+                registerCapture(exp.qualifiedImportName, exp.ptrParamIndex, exp.lenParamIndex)
+            }
+        }
+        for (spec in smokeCalls) {
+            for (exp in spec.expectedHostCalls) {
+                if (exp.ptrParamIndex != null && exp.lenParamIndex != null) {
+                    registerCapture(exp.qualifiedImportName, exp.ptrParamIndex, exp.lenParamIndex)
+                }
+            }
+        }
 
         val memoryWritesByImport = mockMemoryWrites.groupBy { it.qualifiedImportName }
         for (imp in validated.imports) {
@@ -193,35 +334,35 @@ object ChasmVerifier {
                 continue
             }
             val qualified = "${imp.moduleName}.${imp.entityName}"
-            val hostFn = if (imp.moduleName == "wasi_snapshot_preview1") {
-                buildSafeWasiFunction(imp.entityName, wasmStore, memoryHolder, stdoutLines, stderrLines)
-            } else {
-                null
-            }
-            if (hostFn != null) {
-                boundImports.add(Import(imp.moduleName, imp.entityName, function(wasmStore, externalType.functionType, hostFn)))
-                stubbedImports.add(qualified)
-                continue
-            }
-            val writeSpecs = memoryWritesByImport[qualified]
-            if (!writeSpecs.isNullOrEmpty()) {
-                val fnType = externalType.functionType
-                val memWriteFn = buildMemoryWriteStub(wasmStore, memoryHolder, writeSpecs, fnType.results.types)
-                boundImports.add(Import(imp.moduleName, imp.entityName, function(wasmStore, fnType, memWriteFn)))
-                stubbedImports.add(qualified)
-                continue
-            }
-            if (!autoStubHostImports && qualified !in mockI32Returns && qualified !in mockI64Returns) {
-                errors.add("Unbound host import '$qualified' (enable autoStubHostImports or provide a mock return).")
-                continue
-            }
             val fnType = externalType.functionType
-            val defaultFn = buildNumericStub(qualified, fnType.results.types, mockI32Returns, mockI64Returns)
-            if (defaultFn == null) {
-                errors.add("Cannot auto-stub import '$qualified' returning non-numeric value types.")
-                continue
+            val slicesToCapture = capturesByImport[qualified]?.toList().orEmpty()
+            val delegateFn = when {
+                imp.moduleName == "wasi_snapshot_preview1" ->
+                    buildSafeWasiFunction(imp.entityName, wasmStore, memoryHolder, stdoutLines, stderrLines)
+                else -> null
+            } ?: memoryWritesByImport[qualified]?.takeIf { it.isNotEmpty() }?.let { writeSpecs ->
+                buildMemoryWriteStub(wasmStore, memoryHolder, writeSpecs, fnType.results.types)
+            } ?: run {
+                if (!autoStubHostImports && qualified !in mockI32Returns && qualified !in mockI64Returns) {
+                    errors.add("Unbound host import '$qualified' (enable autoStubHostImports or provide a mock return).")
+                    continue
+                }
+                buildNumericStub(qualified, fnType.results.types, mockI32Returns, mockI64Returns) ?: run {
+                    errors.add("Cannot auto-stub import '$qualified' returning non-numeric value types.")
+                    continue
+                }
             }
-            boundImports.add(Import(imp.moduleName, imp.entityName, function(wasmStore, fnType, defaultFn)))
+            val recordedFn = wrapRecording(
+                qualifiedName = qualified,
+                paramTypes = fnType.params.types,
+                store = wasmStore,
+                memoryHolder = memoryHolder,
+                slicesToCapture = slicesToCapture,
+                allCalls = allRecordedCalls,
+                activeCallHolder = activeCallLogHolder,
+                delegate = delegateFn,
+            )
+            boundImports.add(Import(imp.moduleName, imp.entityName, function(wasmStore, fnType, recordedFn)))
             stubbedImports.add(qualified)
         }
 
@@ -257,6 +398,8 @@ object ChasmVerifier {
         fun runCall(exportName: String, args: List<ExecutionValue>, argsDisplay: String, budget: Long): SmokeCallOutcome {
             resetFuel(wasmStore)
             addFuel(wasmStore, budget)
+            val perCallLog = mutableListOf<RecordedHostCall>()
+            activeCallLogHolder[0] = perCallLog
             val startNanos = System.nanoTime()
             val callResult = try {
                 invoke(wasmStore, wasmInstance, exportName, args)
@@ -271,8 +414,11 @@ object ChasmVerifier {
                     argsDisplay = argsDisplay,
                     fuelConsumed = consumed,
                     durationMicros = elapsedMicros,
+                    recordedCalls = perCallLog.toList(),
                     error = if (exit.code == 0) null else "proc_exit(${exit.code})",
                 )
+            } finally {
+                activeCallLogHolder[0] = null
             }
             val elapsedMicros = (System.nanoTime() - startNanos) / 1_000.0
             val consumed = consumedFuel(wasmStore, budget)
@@ -289,6 +435,7 @@ object ChasmVerifier {
                         argsDisplay = argsDisplay,
                         fuelConsumed = consumed,
                         durationMicros = elapsedMicros,
+                        recordedCalls = perCallLog.toList(),
                     )
                 }
                 is ChasmResult.Error -> SmokeCallOutcome(
@@ -297,6 +444,7 @@ object ChasmVerifier {
                     argsDisplay = argsDisplay,
                     fuelConsumed = consumed,
                     durationMicros = elapsedMicros,
+                    recordedCalls = perCallLog.toList(),
                     error = callResult.error.error,
                 )
             }
@@ -343,7 +491,17 @@ object ChasmVerifier {
                         )
                         rawOutcome.copy(ok = false, error = "Expected a trap")
                     } else {
-                        rawOutcome.copy(ok = true, trappedAsExpected = true, trapReason = rawOutcome.error, error = null)
+                        val callErrors = evaluateHostCallExpectations(
+                            scopeLabel = "Smoke call '${spec.exportName}($argsDisplay)'",
+                            recorded = rawOutcome.recordedCalls,
+                            expectations = spec.expectedHostCalls,
+                            errors = errors,
+                        )
+                        if (callErrors.isEmpty()) {
+                            rawOutcome.copy(ok = true, trappedAsExpected = true, trapReason = rawOutcome.error, error = null)
+                        } else {
+                            rawOutcome.copy(ok = false, trappedAsExpected = true, trapReason = rawOutcome.error, error = callErrors.joinToString(" "))
+                        }
                     }
                 } else if (!rawOutcome.ok) {
                     errors.add("Smoke call '${spec.exportName}($argsDisplay)' failed: ${rawOutcome.error}")
@@ -361,6 +519,14 @@ object ChasmVerifier {
                         callErrors.add(detail)
                         errors.add("Smoke call '${spec.exportName}($argsDisplay)' $detail")
                     }
+                    callErrors.addAll(
+                        evaluateHostCallExpectations(
+                            scopeLabel = "Smoke call '${spec.exportName}($argsDisplay)'",
+                            recorded = rawOutcome.recordedCalls,
+                            expectations = spec.expectedHostCalls,
+                            errors = errors,
+                        ),
+                    )
                     if (callErrors.isEmpty()) {
                         rawOutcome
                     } else {
@@ -371,6 +537,15 @@ object ChasmVerifier {
             }
         }
 
+        if (expectedHostCalls.isNotEmpty() && errors.isEmpty()) {
+            evaluateHostCallExpectations(
+                scopeLabel = "Verification run",
+                recorded = allRecordedCalls,
+                expectations = expectedHostCalls,
+                errors = errors,
+            )
+        }
+
         return ChasmVerificationResult(
             decoded = true,
             validated = true,
@@ -379,6 +554,7 @@ object ChasmVerifier {
             instantiateDurationMicros = instantiateMicros,
             initOutcome = initOutcome,
             callOutcomes = callOutcomes,
+            recordedCalls = allRecordedCalls.toList(),
             stdoutLines = stdoutLines,
             stderrLines = stderrLines,
             stubbedImports = stubbedImports,
@@ -404,6 +580,108 @@ object ChasmVerifier {
         is NumberValue.F32 -> WasmValue.F32(value)
         is NumberValue.F64 -> WasmValue.F64(value)
         else -> null
+    }
+
+    private fun wrapRecording(
+        qualifiedName: String,
+        paramTypes: List<ValueType>,
+        store: Store,
+        memoryHolder: Array<Memory?>,
+        slicesToCapture: List<Pair<Int, Int>>,
+        allCalls: MutableList<RecordedHostCall>,
+        activeCallHolder: Array<MutableList<RecordedHostCall>?>,
+        delegate: HostFunction,
+    ): HostFunction = HostFunction { params, results ->
+        val args = List(paramTypes.size) { index ->
+            val type = paramTypes[index]
+            if (type is ValueType.Number) {
+                when (type.numberType) {
+                    NumberType.I32 -> WasmValue.I32(params.readI32(index))
+                    NumberType.I64 -> WasmValue.I64(params.readI64(index))
+                    NumberType.F32 -> WasmValue.F32(params.readF32(index))
+                    NumberType.F64 -> WasmValue.F64(params.readF64(index))
+                }
+            } else {
+                null
+            }
+        }
+        val capturedSlices = if (slicesToCapture.isEmpty()) {
+            emptyList()
+        } else {
+            val mem = memoryHolder[0]
+            buildList {
+                for ((ptrIdx, lenIdx) in slicesToCapture) {
+                    if (ptrIdx in paramTypes.indices && lenIdx in paramTypes.indices && mem != null) {
+                        val ptr = params.readI32(ptrIdx)
+                        val len = params.readI32(lenIdx)
+                        if (ptr >= 0 && len in 0..1_048_576) {
+                            val buf = ByteArray(len)
+                            val ok = len == 0 || readBytes(store, mem, buf, ptr, len) is ChasmResult.Success
+                            if (ok) {
+                                add(CapturedMemorySlice(ptrIdx, lenIdx, buf))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        val record = RecordedHostCall(qualifiedName, args, capturedSlices)
+        allCalls.add(record)
+        activeCallHolder[0]?.add(record)
+        with(delegate) { invoke(params, results) }
+    }
+
+    private fun evaluateHostCallExpectations(
+        scopeLabel: String,
+        recorded: List<RecordedHostCall>,
+        expectations: List<ExpectedHostCall>,
+        errors: MutableList<String>,
+    ): List<String> {
+        if (expectations.isEmpty()) return emptyList()
+        val localErrors = mutableListOf<String>()
+        for (exp in expectations) {
+            val matches = recorded.count { call -> matchesExpectation(call, exp) }
+            val expectedCount = exp.expectedCount
+            val mismatch = when {
+                expectedCount != null && matches != expectedCount ->
+                    "expected ${exp.formatMatcher()} $expectedCount time(s), observed $matches."
+                expectedCount == null && matches < 1 ->
+                    "expected ${exp.formatMatcher()} at least once, observed 0."
+                else -> null
+            }
+            if (mismatch != null) {
+                val observedForImport = recorded.filter { it.qualifiedImportName == exp.qualifiedImportName }
+                val suffix = if (observedForImport.isEmpty()) {
+                    ""
+                } else {
+                    " Recorded: ${observedForImport.joinToString("; ") { it.format() }}."
+                }
+                val detail = "$mismatch$suffix"
+                localErrors.add(detail)
+                errors.add("$scopeLabel $detail")
+            }
+        }
+        return localErrors
+    }
+
+    private fun matchesExpectation(call: RecordedHostCall, exp: ExpectedHostCall): Boolean {
+        if (call.qualifiedImportName != exp.qualifiedImportName) return false
+        val expectedArgs = exp.expectedArgs
+        if (expectedArgs != null) {
+            if (call.args.size != expectedArgs.size) return false
+            for (i in expectedArgs.indices) {
+                val actual = call.args[i] ?: return false
+                if (actual.format() != expectedArgs[i].format()) return false
+            }
+        }
+        val expectedBytes = exp.expectedBytes
+        if (expectedBytes != null) {
+            val slice = call.memorySlices.firstOrNull {
+                it.ptrParamIndex == exp.ptrParamIndex && it.lenParamIndex == exp.lenParamIndex
+            } ?: return false
+            if (!slice.bytes.contentEquals(expectedBytes)) return false
+        }
+        return true
     }
 
     private fun buildMemoryWriteStub(

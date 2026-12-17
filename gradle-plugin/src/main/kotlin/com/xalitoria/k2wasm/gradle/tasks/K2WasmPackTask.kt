@@ -13,6 +13,7 @@ import org.gradle.api.tasks.CacheableTask
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputFile
 import org.gradle.api.tasks.InputFiles
+import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.Optional
 import org.gradle.api.tasks.OutputFile
 import org.gradle.api.tasks.PathSensitive
@@ -53,8 +54,12 @@ abstract class K2WasmPackTask : DefaultTask() {
     @get:Input
     abstract val forbiddenArchivePrefixes: SetProperty<String>
 
-    @get:Input
+    @get:Internal
     abstract val sources: ListProperty<BundleSourceEntry>
+
+    /** Relocatable archive-prefix and relative-path keys matching [sources] (never absolute host paths). */
+    @get:Input
+    abstract val sourceArchiveKeys: ListProperty<String>
 
     @get:InputFiles
     @get:PathSensitive(PathSensitivity.RELATIVE)

@@ -42,10 +42,14 @@ class K2WasmFunctionalTest {
             rootProject.name = "k2wasm-functional"
             include(
                 ":ok-reactor",
+                ":ok-outbound",
                 ":bad-noalloc",
+                ":bad-noalloc-scratch",
                 ":bad-forbid-api",
                 ":bad-dup-export",
                 ":bad-contract",
+                ":bad-import-sig",
+                ":bad-outbound",
                 ":bad-dup-bundle",
             )
             """.trimIndent() + "\n",
@@ -72,14 +76,16 @@ class K2WasmFunctionalTest {
                     dropExports.add("memory")
                     ir { noAllocMode = "error" }
                     contract {
-                        allowImports("env", "seed")
+                        allowImport("env", "seed", signature = "() -> i32")
                         requireDocumentedCapabilities = true
                         requireExport("compute", signature = "(i32) -> i32")
                         maxRawBytes = 512
                     }
                     verify {
                         mockI32("env.seed", 40)
-                        smokeCall("compute", args = listOf(2), expectedI32 = 42)
+                        smokeCall("compute", args = listOf(2), expectedI32 = 42) {
+                            expectCall("env.seed", args = emptyList(), count = 1)
+                        }
                     }
                     bundle {
                         enabled = true
@@ -107,6 +113,51 @@ class K2WasmFunctionalTest {
             """.trimIndent(),
         )
 
+        // 1b. Reusable scratch buffer + big-endian write + outbound memory capture + @WasmNoAlloc hot path.
+        writeModule(
+            name = "ok-outbound",
+            buildKts = """
+                plugins { id("com.xalitoria.k2wasm") }
+                k2wasm {
+                    profile("tiny")
+                    runtimeTarget("chasm")
+                    strictReactor()
+                    ir { noAllocMode = "error" }
+                    contract {
+                        allowSafeWasiPreview1()
+                        allowImport("env", "emit", signature = "(i32, i32) -> i32")
+                        requireMemoryExport = true
+                        requireExport("write_be", signature = "(i32) -> i32")
+                    }
+                    verify {
+                        smokeCall("write_be", args = listOf(0x01020304), expectedI32 = 4) {
+                            expectCallHex("env.emit", "01 02 03 04", ptrParamIndex = 0, lenParamIndex = 1, count = 1)
+                        }
+                    }
+                }
+            """.trimIndent(),
+            sourceKt = """
+                package ok
+                import com.xalitoria.k2wasm.runtime.WasmNoAlloc
+                import com.xalitoria.k2wasm.runtime.allocateScratchBuffer
+                import kotlin.wasm.WasmExport
+                import kotlin.wasm.WasmImport
+
+                @WasmImport("env", "emit")
+                external fun emit(ptr: Int, len: Int): Int
+
+                private val sharedScratch = allocateScratchBuffer(16)
+
+                @WasmNoAlloc
+                @WasmExport("write_be")
+                fun writeBe(value: Int): Int {
+                    sharedScratch.putIntBe(0, value)
+                    emit(sharedScratch.baseAddress, 4)
+                    return 4
+                }
+            """.trimIndent(),
+        )
+
         // 2. Negative: @WasmNoAlloc catches non-value-class allocation in error mode.
         writeModule(
             name = "bad-noalloc",
@@ -127,6 +178,28 @@ class K2WasmFunctionalTest {
                 @WasmNoAlloc
                 @WasmExport("alloc")
                 fun alloc(x: Int): Int = Box(x).v
+            """.trimIndent(),
+        )
+
+        // 2b. Negative: @WasmNoAlloc catches calling allocateScratchBuffer inside annotated function.
+        writeModule(
+            name = "bad-noalloc-scratch",
+            buildKts = """
+                plugins { id("com.xalitoria.k2wasm") }
+                k2wasm {
+                    profile("tiny")
+                    ir { noAllocMode = "error" }
+                }
+            """.trimIndent(),
+            sourceKt = """
+                package bad
+                import com.xalitoria.k2wasm.runtime.WasmNoAlloc
+                import com.xalitoria.k2wasm.runtime.allocateScratchBuffer
+                import kotlin.wasm.WasmExport
+
+                @WasmNoAlloc
+                @WasmExport("alloc_scratch")
+                fun allocScratch(): Int = allocateScratchBuffer(16).capacityBytes
             """.trimIndent(),
         )
 
@@ -195,6 +268,63 @@ class K2WasmFunctionalTest {
             """.trimIndent(),
         )
 
+        // 5b. Negative: wrong @WasmImport signature caught by contract.
+        writeModule(
+            name = "bad-import-sig",
+            buildKts = """
+                plugins { id("com.xalitoria.k2wasm") }
+                k2wasm {
+                    profile("tiny")
+                    strictReactor()
+                    contract {
+                        allowImport("env", "ping", signature = "(i64) -> i32")
+                    }
+                }
+            """.trimIndent(),
+            sourceKt = """
+                package bad
+                import kotlin.wasm.WasmExport
+                import kotlin.wasm.WasmImport
+
+                @WasmImport("env", "ping")
+                external fun ping(x: Int): Int
+
+                @WasmExport("run")
+                fun run(x: Int): Int = ping(x)
+            """.trimIndent(),
+        )
+
+        // 5c. Negative: outbound host-call expectation mismatch fails k2wasmVerify.
+        writeModule(
+            name = "bad-outbound",
+            buildKts = """
+                plugins { id("com.xalitoria.k2wasm") }
+                k2wasm {
+                    profile("tiny")
+                    strictReactor()
+                    verify {
+                        smokeCall("run", args = listOf(5), expectedI32 = 5) {
+                            expectCall("env.ping", args = listOf(i32(99)), count = 1)
+                        }
+                    }
+                }
+            """.trimIndent(),
+            sourceKt = """
+                package bad
+                import kotlin.wasm.WasmExport
+                import kotlin.wasm.WasmImport
+
+                @WasmImport("env", "ping")
+                external fun ping(x: Int): Int
+
+                @WasmExport("run")
+                fun run(x: Int): Int {
+                    ping(x)
+                    return x
+                }
+            """.trimIndent(),
+        )
+
         // 6. Negative: duplicate archive entry in bundle fails pack task.
         writeModule(
             name = "bad-dup-bundle",
@@ -237,8 +367,14 @@ class K2WasmFunctionalTest {
 
     @Test
     fun `builds pure-MVP strict reactor, bundles abi json, and runs baseline diff`() {
-        val result = runner(":ok-reactor:k2wasmBuild", ":ok-reactor:k2wasmSaveBaseline", ":ok-reactor:k2wasmDiff").build()
+        val result = runner(
+            ":ok-reactor:k2wasmBuild",
+            ":ok-reactor:k2wasmSaveBaseline",
+            ":ok-reactor:k2wasmDiff",
+            ":ok-outbound:k2wasmVerify",
+        ).build()
         assertEquals(TaskOutcome.SUCCESS, result.task(":ok-reactor:k2wasmVerify")?.outcome)
+        assertEquals(TaskOutcome.SUCCESS, result.task(":ok-outbound:k2wasmVerify")?.outcome)
         assertTrue(result.output.contains("Features:  mvp"), "Expected pure MVP features:\n${result.output}")
         assertTrue(result.output.contains("Capabilities (used): rng-seed"), "Expected capability summary:\n${result.output}")
         assertTrue(result.output.contains("k2wasm diff: ok-reactor"), "Expected diff output:\n${result.output}")
@@ -259,6 +395,9 @@ class K2WasmFunctionalTest {
         val noAlloc = runner(":bad-noalloc:compileKotlinWasmWasi").buildAndFail()
         assertTrue(noAlloc.output.contains("@WasmNoAlloc"), noAlloc.output)
 
+        val noAllocScratch = runner(":bad-noalloc-scratch:compileKotlinWasmWasi").buildAndFail()
+        assertTrue(noAllocScratch.output.contains("allocateScratchBuffer"), noAllocScratch.output)
+
         val forbid = runner(":bad-forbid-api:compileKotlinWasmWasi").buildAndFail()
         assertTrue(forbid.output.contains("Forbidden API call 'kotlin.io.println'"), forbid.output)
 
@@ -268,6 +407,12 @@ class K2WasmFunctionalTest {
         val contract = runner(":bad-contract:k2wasmVerify").buildAndFail()
         assertTrue(contract.output.contains("Missing required export 'does_not_exist'"), contract.output)
         assertTrue(contract.output.contains("exceeds budget of 16 bytes"), contract.output)
+
+        val badImportSig = runner(":bad-import-sig:k2wasmVerify").buildAndFail()
+        assertTrue(badImportSig.output.contains("Import 'env.ping' has signature '(i32) -> i32', expected '(i64) -> i32'"), badImportSig.output)
+
+        val badOutbound = runner(":bad-outbound:k2wasmVerify").buildAndFail()
+        assertTrue(badOutbound.output.contains("expected env.ping(99) 1 time(s), observed 0"), badOutbound.output)
 
         val dupBundle = runner(":bad-dup-bundle:k2wasmPack").buildAndFail()
         assertTrue(dupBundle.output.contains("duplicate archive entry 'dup.wasm'"), dupBundle.output)

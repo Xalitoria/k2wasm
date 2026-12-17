@@ -54,12 +54,16 @@ import java.util.IdentityHashMap
  * Responsibilities:
  * 1. **Precondition message stripping** (`stripPreconditionMessages`): rewrites
  *    `require(cond) { ... }`, `check(cond) { ... }`, `requireNotNull(v) { ... }`,
- *    `checkNotNull(v) { ... }`, and `error(msg)` to drop lazy-message lambdas and string
- *    formatting (which otherwise pull in `StringBuilder`, `Int.toString`, and exception text).
+ *    `checkNotNull(v) { ... }`, `error(msg)`, and standard single-string exception constructors to
+ *    no-arg throws, dropping lazy-message lambdas and string formatting (which otherwise pull in
+ *    `StringBuilder`, `Int.toString`, and exception text). Message arguments are intentionally not
+ *    evaluated when stripped; do not rely on side effects inside them when `stripPreconditionMessages`
+ *    is enabled (`tiny` / `ultra-tiny`).
  * 2. **Assertion stripping** (`stripAssertions`): removes `kotlin.assert(...)` calls cleanly.
- * 3. **`@WasmNoAlloc` checking** (`noAllocMode`): statically detects heap allocations (non-value
- *    class constructors, string concatenations, allocating array/collection helpers, and
- *    non-inlined function expressions) inside annotated functions/classes.
+ * 3. **`@WasmNoAlloc` checking** (`noAllocMode`): performs intra-procedural checks for direct heap
+ *    allocations (non-value class constructors, string concatenations, allocating stdlib/scratch
+ *    helpers, and non-inlined function expressions) inside annotated functions/classes. It does not
+ *    currently perform transitive/interprocedural call-graph analysis or implicit boxing checks.
  * 4. **Forbidden API checking** (`forbiddenApiMode` + `forbiddenApiPrefixes`): rejects calls to
  *    disallowed declarations (for example, `kotlin.text.Regex` or `kotlin.io.println`).
  */
@@ -527,6 +531,8 @@ internal class K2WasmIrTransformer(
             "kotlin.text.decodeToString",
             "kotlin.io.println",
             "kotlin.io.print",
+            "com.xalitoria.k2wasm.runtime.withScratchBuffer",
+            "com.xalitoria.k2wasm.runtime.allocateScratchBuffer",
         )
     }
 }

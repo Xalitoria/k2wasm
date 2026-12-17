@@ -404,16 +404,171 @@ class WasmCoreEdgeCaseTest {
 
         val tiny = ResolvedOptimizationSettings(OptimizationProfile.TINY, WasmRuntimeTarget.CHASM)
         assertFalse(tiny.trapsNeverHappen, "trapsNeverHappen must be disabled when useTrapsInsteadOfExceptions=true")
+        for (profile in OptimizationProfile.entries) {
+            val resolved = ResolvedOptimizationSettings(profile, WasmRuntimeTarget.CHASM)
+            assertFalse(resolved.fastMath, "fastMath must default to false for ${profile.cliName}")
+            assertFalse("--fast-math" in BinaryenPipeline.wasmOptArgs(resolved))
+        }
+        val optInFastMath = ResolvedOptimizationSettings(OptimizationProfile.FAST, WasmRuntimeTarget.CHASM, fastMath = true)
+        assertTrue("--fast-math" in BinaryenPipeline.wasmOptArgs(optInFastMath))
 
         val noWasi = WasmContract(
             allowedImports = mapOf("env" to setOf("ping")),
+            expectedImportSignatures = mapOf("env.ping" to "() -> i32"),
             forbiddenImportModules = setOf("wasi_snapshot_preview1"),
             forbidCustomSections = true,
             maxCompressedBytes = 100,
         )
         val (relaxed, notes) = noWasi.relaxedForDebug()
         assertFalse("wasi_snapshot_preview1" in relaxed.allowedImports)
+        assertEquals(mapOf("env.ping" to "() -> i32"), relaxed.expectedImportSignatures)
         assertTrue("forbidCustomSections" in notes)
         assertTrue("maxCompressedBytes" in notes)
+        assertEquals(18, WasmContract.SAFE_WASI_PREVIEW1_SIGNATURES.size)
+        assertEquals(WasmContract.SAFE_WASI_PREVIEW1_FUNCTIONS, WasmContract.SAFE_WASI_PREVIEW1_SIGNATURES.keys)
+    }
+
+    @Test
+    fun `WasmContract verifies expectedImportSignatures on present imports and ignores unused entries`(): Unit {
+        val wasm = module {
+            // Type 0: (i32, i64) -> i32
+            section(1, 1, 0x60, 2, 0x7F, 0x7E, 1, 0x7F)
+            section(2, 1, *name("host"), *name("emit"), 0x00, 0x00)
+        }
+        val stats = WasmBinaryInspector.inspect(wasm)
+
+        val okContract = WasmContract(
+            allowedImports = mapOf("host" to setOf("emit", "unused")),
+            expectedImportSignatures = mapOf(
+                "host.emit" to "(i32, i64) -> i32",
+                "host.unused" to "() -> ()",
+            ),
+        )
+        assertEquals(emptyList(), okContract.evaluate(stats))
+
+        val badContract = WasmContract(
+            allowedImports = mapOf("host" to setOf("emit")),
+            expectedImportSignatures = mapOf("host.emit" to "(i32, i32) -> i32"),
+        )
+        val violations = badContract.evaluate(stats)
+        assertEquals(1, violations.size, "violations=$violations")
+        assertTrue(violations.single().contains("host.emit"))
+        assertTrue(violations.single().contains("(i32, i64) -> i32"))
+        assertTrue(violations.single().contains("(i32, i32) -> i32"))
+    }
+
+    @Test
+    fun `ChasmVerifier records outbound host calls, captures memory slices, and enforces expectations`(): Unit {
+        // Imports:
+        //   0: env.write(ptr: i32, len: i32) -> i32
+        //   1: env.notify(a: i32, b: i64, c: f32, d: f64) -> ()
+        // Exports:
+        //   memory (1 page)
+        //   send(flag: i32) -> i32:
+        //     stores 0xDEADBEEF (BE bytes DE AD BE EF) at mem[16..19] and calls env.write(16, 4)
+        //     if flag != 0, calls env.notify(7, 99L, 1.5f, -2.5)
+        //     returns flag
+        val wasm = module {
+            section(
+                1,
+                3,
+                0x60, 2, 0x7F, 0x7F, 1, 0x7F, // type 0: (i32, i32) -> i32
+                0x60, 4, 0x7F, 0x7E, 0x7D, 0x7C, 0, // type 1: (i32, i64, f32, f64) -> ()
+                0x60, 1, 0x7F, 1, 0x7F, // type 2: (i32) -> i32
+            )
+            section(
+                2,
+                2,
+                *name("env"), *name("write"), 0x00, 0x00,
+                *name("env"), *name("notify"), 0x00, 0x01,
+            )
+            section(3, 1, 2)
+            section(5, 1, 0x00, 1)
+            section(7, 2, *name("memory"), 0x02, 0x00, *name("send"), 0x00, 0x02)
+            val body = intArrayOf(
+                0x00, // 0 locals
+                0x41, 16, 0x41, 0x2A, 0x3A, 0x00, 0x00, // [16] = 0x2A
+                0x41, 17, 0x41, 0x10, 0x3A, 0x00, 0x00, // [17] = 0x10
+                0x41, 18, 0x41, 0x7F, 0x3A, 0x00, 0x00, // [18] = 0xFF (sleb128 0x7F == -1)
+                0x41, 16, 0x41, 3, 0x10, 0x00, 0x1A, // call env.write(16, 3); drop
+                // Overwrite [16] afterward to prove snapshot happens at call time, not after export returns.
+                0x41, 16, 0x41, 0x00, 0x3A, 0x00, 0x00,
+                0x20, 0x00, 0x04, 0x40, // if (flag != 0)
+                0x41, 7, // i32 7
+                0x42, 0xE3, 0x00, // i64 99 (sleb128: 0x63 -> 0xE3 0x00 signed positive)
+                0x43, 0x00, 0x00, 0xC0, 0x3F, // f32 1.5f
+                0x44, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x04, 0xC0, // f64 -2.5
+                0x10, 0x01, // call env.notify
+                0x0B, // end if
+                0x20, 0x00, // return flag
+                0x0B,
+            )
+            section(10, 1, body.size, *body)
+        }
+
+        val ok = ChasmVerifier.verify(
+            wasmBytes = wasm,
+            smokeCalls = listOf(
+                SmokeCallSpec(
+                    exportName = "send",
+                    intArgs = listOf(0),
+                    expectedI32 = 0,
+                    expectedHostCalls = listOf(
+                        ExpectedHostCall("env.write", expectedCount = 1, ptrParamIndex = 0, lenParamIndex = 1, expectedBytes = byteArrayOf(0x2A, 0x10, 0xFF.toByte())),
+                        ExpectedHostCall("env.notify", expectedCount = 0),
+                    ),
+                ),
+                SmokeCallSpec(
+                    exportName = "send",
+                    intArgs = listOf(1),
+                    expectedI32 = 1,
+                    expectedHostCalls = listOf(
+                        ExpectedHostCall(
+                            qualifiedImportName = "env.notify",
+                            expectedArgs = listOf(WasmValue.I32(7), WasmValue.I64(99L), WasmValue.F32(1.5f), WasmValue.F64(-2.5)),
+                            expectedCount = 1,
+                        ),
+                    ),
+                ),
+            ),
+            expectedHostCalls = listOf(
+                ExpectedHostCall("env.write", expectedCount = 2),
+                ExpectedHostCall("env.notify"),
+            ),
+        )
+        assertTrue(ok.ok, "errors=${ok.errors}")
+        assertEquals(3, ok.recordedCalls.size)
+        assertEquals(1, ok.callOutcomes[0].recordedCalls.size)
+        assertEquals(2, ok.callOutcomes[1].recordedCalls.size)
+
+        val badBytes = ChasmVerifier.verify(
+            wasmBytes = wasm,
+            smokeCalls = listOf(
+                SmokeCallSpec(
+                    exportName = "send",
+                    intArgs = listOf(0),
+                    expectedHostCalls = listOf(
+                        ExpectedHostCall("env.write", ptrParamIndex = 0, lenParamIndex = 1, expectedBytes = byteArrayOf(0x00, 0x10, 0xFF.toByte())),
+                    ),
+                ),
+            ),
+        )
+        assertFalse(badBytes.ok)
+        assertFalse(badBytes.callOutcomes.single().ok)
+        assertTrue(badBytes.errors.single().contains("0x2a10ff"), "errors=${badBytes.errors}")
+
+        val unexpectedCall = ChasmVerifier.verify(
+            wasmBytes = wasm,
+            smokeCalls = listOf(
+                SmokeCallSpec(
+                    exportName = "send",
+                    intArgs = listOf(1),
+                    expectedHostCalls = listOf(ExpectedHostCall("env.notify", expectedCount = 0)),
+                ),
+            ),
+        )
+        assertFalse(unexpectedCall.ok)
+        assertFalse(unexpectedCall.callOutcomes.single().ok)
+        assertTrue(unexpectedCall.errors.single().contains("expected env.notify(*) 0 time(s), observed 1"))
     }
 }

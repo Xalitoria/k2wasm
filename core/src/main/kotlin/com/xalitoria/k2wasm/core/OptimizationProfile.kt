@@ -243,7 +243,13 @@ data class ResolvedOptimizationSettings(
     val convertStartToInitialize: Boolean = false,
     val closedWorld: Boolean = profile.closedWorld,
     val converge: Boolean = profile.converge,
-    val fastMath: Boolean = profile != OptimizationProfile.DEBUG,
+    /**
+     * Enables Binaryen's `--fast-math` (allows ignoring `NaN`/`Infinity`/`-0.0` sign and
+     * reordering floating-point operations). Defaults to `false` across all profiles to preserve
+     * strict IEEE-754 Kotlin semantics and deterministic physics/math; enable explicitly only when
+     * non-IEEE-754 floating-point relaxation is acceptable.
+     */
+    val fastMath: Boolean = false,
     /**
      * Allows Binaryen to drop dead expressions that could only trap implicitly (such as unused
      * `array.new_data` allocations) while **preserving** every explicit `unreachable` instruction

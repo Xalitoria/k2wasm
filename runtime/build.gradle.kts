@@ -22,12 +22,26 @@ kotlin {
         }
     }
 
+    linuxX64()
+    linuxArm64()
+    macosArm64()
+    mingwX64()
+
     @OptIn(ExperimentalWasmDsl::class)
     wasmWasi {
         wasmtime()
     }
 
     sourceSets {
+        val nonWasmMain = create("nonWasmMain") {
+            dependsOn(commonMain.get())
+        }
+        jvmMain.configure {
+            dependsOn(nonWasmMain)
+        }
+        nativeMain.configure {
+            dependsOn(nonWasmMain)
+        }
         commonTest.dependencies {
             implementation(libs.kotlin.test)
         }

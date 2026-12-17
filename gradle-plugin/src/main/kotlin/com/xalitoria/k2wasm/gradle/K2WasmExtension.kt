@@ -1,5 +1,7 @@
 package com.xalitoria.k2wasm.gradle
 
+import com.xalitoria.k2wasm.core.ExpectedHostCall
+import com.xalitoria.k2wasm.core.HostCallMemoryCapture
 import com.xalitoria.k2wasm.core.MockMemoryWrite
 import com.xalitoria.k2wasm.core.OptimizationProfile
 import com.xalitoria.k2wasm.core.WasmContract
@@ -151,6 +153,7 @@ abstract class K2WasmExtension @Inject constructor(
     val convertStartToInitialize: Property<Boolean> = objects.property(Boolean::class.java).convention(false)
     val closedWorld: Property<Boolean> = objects.property(Boolean::class.java)
     val converge: Property<Boolean> = objects.property(Boolean::class.java)
+    /** Enables Binaryen `--fast-math` (defaults to `false` across all profiles for strict IEEE-754 semantics). */
     val fastMath: Property<Boolean> = objects.property(Boolean::class.java)
     val ignoreImplicitTraps: Property<Boolean> = objects.property(Boolean::class.java)
     val trapsNeverHappen: Property<Boolean> = objects.property(Boolean::class.java)
@@ -234,6 +237,8 @@ abstract class ContractExtension @Inject constructor(objects: ObjectFactory) {
         String::class.java,
         @Suppress("UNCHECKED_CAST") (Set::class.java as Class<Set<String>>),
     ).convention(emptyMap())
+    /** Exact formatted signature checks enforced on any matching import present in the `.wasm` (`"module.name" -> "(i32) -> i32"`). */
+    val expectedImportSignatures: MapProperty<String, String> = objects.mapProperty(String::class.java, String::class.java).convention(emptyMap())
     val forbiddenImportModules: SetProperty<String> = objects.setProperty(String::class.java).convention(emptySet())
     val forbiddenImports: SetProperty<String> = objects.setProperty(String::class.java).convention(emptySet())
     val requiredExports: MapProperty<String, String> = objects.mapProperty(String::class.java, String::class.java).convention(emptyMap())
@@ -257,9 +262,9 @@ abstract class ContractExtension @Inject constructor(objects: ObjectFactory) {
     val maxInitialMemoryPages: Property<Long> = objects.property(Long::class.java)
     val maxInitFuel: Property<Long> = objects.property(Long::class.java)
 
-    /** Allows the 18 standard sandbox-safe `wasi_snapshot_preview1` imports (no raw filesystem/sockets). */
+    /** Allows the 18 standard sandbox-safe `wasi_snapshot_preview1` imports and checks their exact signatures. */
     fun allowSafeWasiPreview1() {
-        allowImports("wasi_snapshot_preview1", *WasmContract.SAFE_WASI_PREVIEW1_FUNCTIONS.toTypedArray())
+        allowImports("wasi_snapshot_preview1", WasmContract.SAFE_WASI_PREVIEW1_SIGNATURES)
     }
 
     /** Allows any import from [moduleNames]. */
@@ -267,10 +272,37 @@ abstract class ContractExtension @Inject constructor(objects: ObjectFactory) {
         allowedImportModules.addAll(moduleNames.toList())
     }
 
+    /** Allows a single import from [moduleName], optionally pinning its exact formatted [signature]. */
+    fun allowImport(moduleName: String, entityName: String, signature: String? = null) {
+        allowImports(moduleName, entityName)
+        if (signature != null) {
+            expectImportSignature(moduleName, entityName, signature)
+        }
+    }
+
     /** Restricts imports from [moduleName] to the exact listed [entityNames]. */
     fun allowImports(moduleName: String, vararg entityNames: String) {
         val existing = allowedImports.getting(moduleName).orNull ?: emptySet()
         allowedImports.put(moduleName, existing + entityNames.toSet())
+    }
+
+    /** Restricts imports from [moduleName] to [signaturesByName] keys and pins each import's exact formatted signature. */
+    fun allowImports(moduleName: String, signaturesByName: Map<String, String>) {
+        if (signaturesByName.isEmpty()) return
+        allowImports(moduleName, *signaturesByName.keys.toTypedArray())
+        for ((entityName, signature) in signaturesByName) {
+            expectImportSignature(moduleName, entityName, signature)
+        }
+    }
+
+    /** Pins the expected formatted signature for [moduleName].[entityName] whenever that import is present. */
+    fun expectImportSignature(moduleName: String, entityName: String, signature: String) {
+        expectImportSignature("$moduleName.$entityName", signature)
+    }
+
+    /** Pins the expected formatted signature for [qualifiedName] (`"module.name"`) whenever that import is present. */
+    fun expectImportSignature(qualifiedName: String, signature: String) {
+        expectedImportSignatures.put(qualifiedName, signature)
     }
 
     /** Requires an export named [name] with optional [kind] and formatted [signature] (e.g. `"(i32) -> i32"`). */
@@ -290,7 +322,74 @@ data class SmokeCallConfig(
     val maxFuel: Long? = null,
     val wasmArgs: List<WasmValue>? = null,
     val expectedValue: WasmValue? = null,
+    val expectedHostCalls: List<ExpectedHostCall> = emptyList(),
 ) : Serializable
+
+/** DSL builder for asserting outbound host-import calls emitted during a single smoke call. */
+class SmokeCallExpectationsBuilder {
+    internal val expectations: MutableList<ExpectedHostCall> = mutableListOf()
+
+    fun i32(value: Int): WasmValue = WasmValue.I32(value)
+    fun i64(value: Long): WasmValue = WasmValue.I64(value)
+    fun f32(value: Float): WasmValue = WasmValue.F32(value)
+    fun f64(value: Double): WasmValue = WasmValue.F64(value)
+
+    fun expectCall(
+        qualifiedImportName: String,
+        args: List<WasmValue>? = null,
+        count: Int? = null,
+        ptrParamIndex: Int? = null,
+        lenParamIndex: Int? = null,
+        expectedBytes: ByteArray? = null,
+    ) {
+        expectations.add(
+            ExpectedHostCall(
+                qualifiedImportName = qualifiedImportName,
+                expectedArgs = args,
+                expectedCount = count,
+                ptrParamIndex = ptrParamIndex,
+                lenParamIndex = lenParamIndex,
+                expectedBytes = expectedBytes?.copyOf(),
+            ),
+        )
+    }
+
+    fun expectCallHex(
+        qualifiedImportName: String,
+        hex: String,
+        ptrParamIndex: Int = 0,
+        lenParamIndex: Int = 1,
+        args: List<WasmValue>? = null,
+        count: Int? = null,
+    ) {
+        expectCall(
+            qualifiedImportName = qualifiedImportName,
+            args = args,
+            count = count,
+            ptrParamIndex = ptrParamIndex,
+            lenParamIndex = lenParamIndex,
+            expectedBytes = parseHexBytes(qualifiedImportName, hex),
+        )
+    }
+
+    fun expectNoCall(qualifiedImportName: String, args: List<WasmValue>? = null) {
+        expectations.add(
+            ExpectedHostCall(
+                qualifiedImportName = qualifiedImportName,
+                expectedArgs = args,
+                expectedCount = 0,
+            ),
+        )
+    }
+}
+
+private fun parseHexBytes(qualifiedImportName: String, hex: String): ByteArray {
+    val cleaned = hex.filterNot { it.isWhitespace() || it == '_' }
+    require(cleaned.length % 2 == 0) { "Hex payload for '$qualifiedImportName' must have an even number of digits." }
+    return ByteArray(cleaned.length / 2) { idx ->
+        cleaned.substring(idx * 2, idx * 2 + 2).toInt(16).toByte()
+    }
+}
 
 abstract class VerifyExtension @Inject constructor(objects: ObjectFactory) {
     val enabled: Property<Boolean> = objects.property(Boolean::class.java).convention(true)
@@ -304,6 +403,8 @@ abstract class VerifyExtension @Inject constructor(objects: ObjectFactory) {
     val mockI32Returns: MapProperty<String, Int> = objects.mapProperty(String::class.java, Int::class.javaObjectType).convention(emptyMap())
     val mockI64Returns: MapProperty<String, Long> = objects.mapProperty(String::class.java, Long::class.javaObjectType).convention(emptyMap())
     val mockMemoryWrites: ListProperty<MockMemoryWrite> = objects.listProperty(MockMemoryWrite::class.java).convention(emptyList())
+    val memoryCaptures: ListProperty<HostCallMemoryCapture> = objects.listProperty(HostCallMemoryCapture::class.java).convention(emptyList())
+    val expectedHostCalls: ListProperty<ExpectedHostCall> = objects.listProperty(ExpectedHostCall::class.java).convention(emptyList())
     val smokeCalls: ListProperty<SmokeCallConfig> = objects.listProperty(SmokeCallConfig::class.java).convention(emptyList())
 
     fun i32(value: Int): WasmValue = WasmValue.I32(value)
@@ -342,12 +443,45 @@ abstract class VerifyExtension @Inject constructor(objects: ObjectFactory) {
         capParamIndex: Int? = 1,
         returnI32: Int? = null,
     ) {
-        val cleaned = hex.filterNot { it.isWhitespace() || it == '_' }
-        require(cleaned.length % 2 == 0) { "Hex payload for '$qualifiedImportName' must have an even number of digits." }
-        val bytes = ByteArray(cleaned.length / 2) { idx ->
-            cleaned.substring(idx * 2, idx * 2 + 2).toInt(16).toByte()
-        }
-        mockBytes(qualifiedImportName, bytes, ptrParamIndex, capParamIndex, returnI32)
+        mockBytes(qualifiedImportName, parseHexBytes(qualifiedImportName, hex), ptrParamIndex, capParamIndex, returnI32)
+    }
+
+    /** Asserts that a matching outbound host call occurred across the entire verification run. */
+    fun expectCall(
+        qualifiedImportName: String,
+        args: List<WasmValue>? = null,
+        count: Int? = null,
+        ptrParamIndex: Int? = null,
+        lenParamIndex: Int? = null,
+        expectedBytes: ByteArray? = null,
+    ) {
+        expectedHostCalls.add(
+            ExpectedHostCall(
+                qualifiedImportName = qualifiedImportName,
+                expectedArgs = args,
+                expectedCount = count,
+                ptrParamIndex = ptrParamIndex,
+                lenParamIndex = lenParamIndex,
+                expectedBytes = expectedBytes?.copyOf(),
+            ),
+        )
+    }
+
+    /** Hex convenience overload for whole-run [expectCall] outbound linear-memory byte assertions. */
+    fun expectCallHex(
+        qualifiedImportName: String,
+        hex: String,
+        ptrParamIndex: Int = 0,
+        lenParamIndex: Int = 1,
+        args: List<WasmValue>? = null,
+        count: Int? = null,
+    ) {
+        expectCall(qualifiedImportName, args, count, ptrParamIndex, lenParamIndex, parseHexBytes(qualifiedImportName, hex))
+    }
+
+    /** Asserts that no matching outbound host call occurred across the entire verification run. */
+    fun expectNoCall(qualifiedImportName: String, args: List<WasmValue>? = null) {
+        expectedHostCalls.add(ExpectedHostCall(qualifiedImportName, expectedArgs = args, expectedCount = 0))
     }
 
     fun smokeCall(
@@ -356,8 +490,10 @@ abstract class VerifyExtension @Inject constructor(objects: ObjectFactory) {
         expectedI32: Int? = null,
         expectTrap: Boolean = false,
         maxFuel: Long? = null,
+        configure: SmokeCallExpectationsBuilder.() -> Unit = {},
     ) {
-        smokeCalls.add(SmokeCallConfig(exportName, args, expectedI32, expectTrap, maxFuel))
+        val builder = SmokeCallExpectationsBuilder().apply(configure)
+        smokeCalls.add(SmokeCallConfig(exportName, args, expectedI32, expectTrap, maxFuel, expectedHostCalls = builder.expectations.toList()))
     }
 
     /** Typed smoke call accepting [i32], [i64], [f32], and [f64] arguments and expected returns. */
@@ -367,7 +503,9 @@ abstract class VerifyExtension @Inject constructor(objects: ObjectFactory) {
         expected: WasmValue? = null,
         expectTrap: Boolean = false,
         maxFuel: Long? = null,
+        configure: SmokeCallExpectationsBuilder.() -> Unit = {},
     ) {
+        val builder = SmokeCallExpectationsBuilder().apply(configure)
         smokeCalls.add(
             SmokeCallConfig(
                 exportName = exportName,
@@ -375,6 +513,7 @@ abstract class VerifyExtension @Inject constructor(objects: ObjectFactory) {
                 maxFuel = maxFuel,
                 wasmArgs = args,
                 expectedValue = expected,
+                expectedHostCalls = builder.expectations.toList(),
             ),
         )
     }

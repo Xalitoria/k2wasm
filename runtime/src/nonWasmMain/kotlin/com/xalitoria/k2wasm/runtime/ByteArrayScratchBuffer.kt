@@ -3,8 +3,15 @@ package com.xalitoria.k2wasm.runtime
 public actual inline fun <R> withScratchBuffer(
     capacityBytes: Int,
     block: (ScratchBuffer) -> R,
-): R = block(ScratchBuffer.forJvmTesting(capacityBytes))
+): R = block(ScratchBuffer(capacityBytes))
 
+public actual fun allocateScratchBuffer(capacityBytes: Int): ScratchBuffer =
+    ScratchBuffer(capacityBytes)
+
+/**
+ * Heap [ByteArray]-backed [ScratchBuffer] implementation shared by `jvm` and Kotlin/Native targets
+ * (with `baseAddress == 0`) so `commonMain` codecs can be unit-tested natively without a Wasm runtime.
+ */
 public actual class ScratchBuffer @PublishedApi internal constructor(
     public actual val capacityBytes: Int,
 ) {
@@ -17,7 +24,7 @@ public actual class ScratchBuffer @PublishedApi internal constructor(
 
     public actual val baseAddress: Int = 0
 
-    /** Exposes the underlying JVM array for host-side assertions in unit tests. */
+    /** Exposes the underlying backing array for host-side assertions in unit tests. */
     public fun backingArray(): ByteArray = backingBytes
 
     public actual fun addressAt(offset: Int): Int {
@@ -25,9 +32,13 @@ public actual class ScratchBuffer @PublishedApi internal constructor(
         return offset
     }
 
-    public actual fun getByte(offset: Int): Byte = backingBytes[offset]
+    public actual fun getByte(offset: Int): Byte {
+        checkBounds(offset in 0 until capacityBytes)
+        return backingBytes[offset]
+    }
 
     public actual fun putByte(offset: Int, value: Byte) {
+        checkBounds(offset in 0 until capacityBytes)
         backingBytes[offset] = value
     }
 
@@ -86,6 +97,36 @@ public actual class ScratchBuffer @PublishedApi internal constructor(
         putLongLe(offset, value.toRawBits())
     }
 
+    public actual fun getShortBe(offset: Int): Short = reverseShortBytes(getShortLe(offset))
+
+    public actual fun putShortBe(offset: Int, value: Short) {
+        putShortLe(offset, reverseShortBytes(value))
+    }
+
+    public actual fun getIntBe(offset: Int): Int = reverseIntBytes(getIntLe(offset))
+
+    public actual fun putIntBe(offset: Int, value: Int) {
+        putIntLe(offset, reverseIntBytes(value))
+    }
+
+    public actual fun getLongBe(offset: Int): Long = reverseLongBytes(getLongLe(offset))
+
+    public actual fun putLongBe(offset: Int, value: Long) {
+        putLongLe(offset, reverseLongBytes(value))
+    }
+
+    public actual fun getFloatBe(offset: Int): Float = Float.fromBits(getIntBe(offset))
+
+    public actual fun putFloatBe(offset: Int, value: Float) {
+        putIntBe(offset, value.toRawBits())
+    }
+
+    public actual fun getDoubleBe(offset: Int): Double = Double.fromBits(getLongBe(offset))
+
+    public actual fun putDoubleBe(offset: Int, value: Double) {
+        putLongBe(offset, value.toRawBits())
+    }
+
     public actual fun writeBytes(offset: Int, source: ByteArray, sourceOffset: Int, length: Int) {
         checkSlice(capacityBytes, offset, length)
         checkSlice(source.size, sourceOffset, length)
@@ -117,7 +158,7 @@ public actual class ScratchBuffer @PublishedApi internal constructor(
     }
 
     public companion object {
-        /** Creates a standalone JVM-only [ScratchBuffer] for unit testing host/guest codecs. */
+        /** Creates a standalone `ByteArray`-backed [ScratchBuffer] for unit testing host/guest codecs. */
         public fun forJvmTesting(capacityBytes: Int = DEFAULT_SCRATCH_CAPACITY_BYTES): ScratchBuffer =
             ScratchBuffer(capacityBytes)
     }

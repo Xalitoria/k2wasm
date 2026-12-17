@@ -11,8 +11,8 @@ public const val DEFAULT_SCRATCH_CAPACITY_BYTES: Int = 65_536
  * never overwrites offset `0` or static data, never leaks linear memory, is re-entrant for nested
  * calls, and requires zero internal stdlib APIs.
  *
- * On `jvm`, this allocates a `ByteArray`-backed [ScratchBuffer] (with `baseAddress == 0`) so
- * `commonMain` code can be unit-tested natively without a Wasm runtime.
+ * On `jvm` and Kotlin/Native targets, this allocates a `ByteArray`-backed [ScratchBuffer] (with
+ * `baseAddress == 0`) so `commonMain` code can be unit-tested natively without a Wasm runtime.
  */
 public expect inline fun <R> withScratchBuffer(
     capacityBytes: Int = DEFAULT_SCRATCH_CAPACITY_BYTES,
@@ -20,11 +20,34 @@ public expect inline fun <R> withScratchBuffer(
 ): R
 
 /**
- * Reusable, bounds-checked linear-memory scratch buffer for host ABI marshaling.
+ * Allocates a reusable, persistent [ScratchBuffer] of [capacityBytes] intended to be stored once
+ * (for example, in a top-level `private val` or singleton field) and reused across repeated
+ * `@WasmExport` calls with zero per-call allocation (allowing hot-path exports to be annotated
+ * with [WasmNoAlloc]).
  *
- * Obtain an instance on `wasmWasi` via [withScratchBuffer] so its linear-memory lifetime is tied
- * safely to the enclosing scope; on `jvm`, you may also construct one directly for tests via
- * `ScratchBuffer.forJvmTesting(capacityBytes)`.
+ * On `wasmWasi`, the region is allocated once from Kotlin's linear-memory allocator (8-byte
+ * aligned, never overwriting address `0`, and disjoint from [withScratchBuffer], `println`, and
+ * WASI calls) and remains reserved for the lifetime of the WebAssembly module instance. Callers
+ * must not share the same [ScratchBuffer] across overlapping/re-entrant calls; use
+ * [withScratchBuffer] when scoped, re-entrant, auto-freed temporary buffers are needed.
+ *
+ * Note: because Kotlin/Wasm 2.5.0 emits `(memory 0)` and its internal `FreeListAllocator` manages
+ * linear memory starting at address `8`, this function still uses Kotlin's allocator for the
+ * one-time reservation rather than silently bypassing it.
+ *
+ * On `jvm` and Kotlin/Native targets, this allocates a `ByteArray`-backed [ScratchBuffer].
+ */
+public expect fun allocateScratchBuffer(
+    capacityBytes: Int = DEFAULT_SCRATCH_CAPACITY_BYTES,
+): ScratchBuffer
+
+/**
+ * Reusable, bounds-checked linear-memory scratch buffer for host ABI marshaling (supporting both
+ * little-endian and big-endian primitives).
+ *
+ * Obtain a scoped instance via [withScratchBuffer] or a persistent reusable instance via
+ * [allocateScratchBuffer]. On `jvm` and Kotlin/Native, you may also inspect the backing array via
+ * `backingArray()`.
  */
 public expect class ScratchBuffer {
     /** Total usable size of this scratch buffer in bytes. */
@@ -74,6 +97,36 @@ public expect class ScratchBuffer {
 
     /** Writes an IEEE-754 little-endian 64-bit double at [offset]. */
     public fun putDoubleLe(offset: Int, value: Double)
+
+    /** Reads a 16-bit big-endian (network byte order) integer at [offset]. */
+    public fun getShortBe(offset: Int): Short
+
+    /** Writes a 16-bit big-endian (network byte order) integer at [offset]. */
+    public fun putShortBe(offset: Int, value: Short)
+
+    /** Reads a 32-bit big-endian (network byte order) integer at [offset]. */
+    public fun getIntBe(offset: Int): Int
+
+    /** Writes a 32-bit big-endian (network byte order) integer at [offset]. */
+    public fun putIntBe(offset: Int, value: Int)
+
+    /** Reads a 64-bit big-endian (network byte order) integer at [offset]. */
+    public fun getLongBe(offset: Int): Long
+
+    /** Writes a 64-bit big-endian (network byte order) integer at [offset]. */
+    public fun putLongBe(offset: Int, value: Long)
+
+    /** Reads an IEEE-754 big-endian 32-bit float at [offset]. */
+    public fun getFloatBe(offset: Int): Float
+
+    /** Writes an IEEE-754 big-endian 32-bit float at [offset]. */
+    public fun putFloatBe(offset: Int, value: Float)
+
+    /** Reads an IEEE-754 big-endian 64-bit double at [offset]. */
+    public fun getDoubleBe(offset: Int): Double
+
+    /** Writes an IEEE-754 big-endian 64-bit double at [offset]. */
+    public fun putDoubleBe(offset: Int, value: Double)
 
     /** Copies [length] bytes from [source] starting at [sourceOffset] into this buffer at [offset]. */
     public fun writeBytes(
@@ -187,6 +240,45 @@ public class ScratchCursor(
         return value
     }
 
+    public fun readShortBe(): Short {
+        requireRemaining(2)
+        val value = buffer.getShortBe(position)
+        position += 2
+        return value
+    }
+
+    public fun readUShortBe(): Int = readShortBe().toInt() and 0xFFFF
+
+    public fun readIntBe(): Int {
+        requireRemaining(4)
+        val value = buffer.getIntBe(position)
+        position += 4
+        return value
+    }
+
+    public fun readUIntBe(): Long = readIntBe().toLong() and 0xFFFF_FFFFL
+
+    public fun readLongBe(): Long {
+        requireRemaining(8)
+        val value = buffer.getLongBe(position)
+        position += 8
+        return value
+    }
+
+    public fun readFloatBe(): Float {
+        requireRemaining(4)
+        val value = buffer.getFloatBe(position)
+        position += 4
+        return value
+    }
+
+    public fun readDoubleBe(): Double {
+        requireRemaining(8)
+        val value = buffer.getDoubleBe(position)
+        position += 8
+        return value
+    }
+
     public fun readBytes(
         destination: ByteArray,
         destinationOffset: Int = 0,
@@ -254,6 +346,36 @@ public class ScratchCursor(
     public fun writeDoubleLe(value: Double) {
         requireRemaining(8)
         buffer.putDoubleLe(position, value)
+        position += 8
+    }
+
+    public fun writeShortBe(value: Short) {
+        requireRemaining(2)
+        buffer.putShortBe(position, value)
+        position += 2
+    }
+
+    public fun writeIntBe(value: Int) {
+        requireRemaining(4)
+        buffer.putIntBe(position, value)
+        position += 4
+    }
+
+    public fun writeLongBe(value: Long) {
+        requireRemaining(8)
+        buffer.putLongBe(position, value)
+        position += 8
+    }
+
+    public fun writeFloatBe(value: Float) {
+        requireRemaining(4)
+        buffer.putFloatBe(position, value)
+        position += 4
+    }
+
+    public fun writeDoubleBe(value: Double) {
+        requireRemaining(8)
+        buffer.putDoubleBe(position, value)
         position += 8
     }
 
@@ -388,4 +510,24 @@ internal fun checkSlice(capacityBytes: Int, offset: Int, length: Int) {
     if (offset < 0 || length < 0 || offset > capacityBytes - length) {
         throw IndexOutOfBoundsException()
     }
+}
+
+@PublishedApi
+internal fun reverseShortBytes(value: Short): Short {
+    val bits = value.toInt()
+    return (((bits and 0xFF) shl 8) or ((bits ushr 8) and 0xFF)).toShort()
+}
+
+@PublishedApi
+internal fun reverseIntBytes(value: Int): Int =
+    ((value and 0x0000_00FF) shl 24) or
+        ((value and 0x0000_FF00) shl 8) or
+        ((value ushr 8) and 0x0000_FF00) or
+        ((value ushr 24) and 0x0000_00FF)
+
+@PublishedApi
+internal fun reverseLongBytes(value: Long): Long {
+    val low = reverseIntBytes(value.toInt()).toLong() shl 32
+    val high = reverseIntBytes((value ushr 32).toInt()).toLong() and 0xFFFF_FFFFL
+    return low or high
 }

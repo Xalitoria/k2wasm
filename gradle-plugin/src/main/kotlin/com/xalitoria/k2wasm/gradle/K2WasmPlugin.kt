@@ -225,12 +225,15 @@ class K2WasmPlugin : KotlinCompilerPluginSupportPlugin {
                     task.requireDocumentedCapabilities.set(extension.contract.requireDocumentedCapabilities)
                     task.enforceFuelBudgets.set(extension.verify.enforceFuelBudgets)
                     task.mockMemoryWrites.set(extension.verify.mockMemoryWrites)
+                    task.memoryCaptures.set(extension.verify.memoryCaptures)
+                    task.expectedHostCalls.set(extension.verify.expectedHostCalls)
                     if (irEnabled) {
                         task.dependsOn(mainCompileTask)
                         task.sourceMetadataFile.set(sourceMetadataFile)
                     }
                     task.allowedImportModules.set(extension.contract.allowedImportModules)
                     task.allowedImports.set(extension.contract.allowedImports)
+                    task.expectedImportSignatures.set(extension.contract.expectedImportSignatures)
                     task.forbiddenImportModules.set(extension.contract.forbiddenImportModules)
                     task.forbiddenImports.set(extension.contract.forbiddenImports)
                     task.requiredExports.set(extension.contract.requiredExports)
@@ -279,10 +282,20 @@ class K2WasmPlugin : KotlinCompilerPluginSupportPlugin {
                         task.abiDescriptorFile.set(reportTask.flatMap { it.abiDescriptorFile })
                     }
                     task.forbiddenArchivePrefixes.set(extension.bundle.forbiddenArchivePrefixes)
+                    val projectDirFile = projectLayout.projectDirectory.asFile
                     task.sources.set(extension.bundle.sources)
+                    task.sourceArchiveKeys.set(
+                        extension.bundle.sources.map { entries ->
+                            entries.map { entry ->
+                                val file = File(entry.sourcePath)
+                                val rel = file.relativeToOrNull(projectDirFile)?.invariantSeparatorsPath ?: file.name
+                                "${entry.archivePrefix}|$rel"
+                            }
+                        },
+                    )
                     task.sourceFiles.from(
                         extension.bundle.sources.map { entries ->
-                            entries.map { File(it.sourcePath) }.filter { it.exists() }
+                            entries.map { File(it.sourcePath) }
                         },
                     )
                     val defaultArchive = extension.outputDirectory.file(
@@ -395,7 +408,7 @@ class K2WasmPlugin : KotlinCompilerPluginSupportPlugin {
             convertStartToInitialize = extension.convertStartToInitialize.get(),
             closedWorld = extension.closedWorld.orNull ?: profile.closedWorld,
             converge = extension.converge.orNull ?: profile.converge,
-            fastMath = extension.fastMath.orNull ?: (profile != OptimizationProfile.DEBUG),
+            fastMath = extension.fastMath.orNull ?: false,
             ignoreImplicitTraps = extension.ignoreImplicitTraps.orNull ?: false,
             trapsNeverHappen = extension.trapsNeverHappen.orNull ?: (profile != OptimizationProfile.DEBUG && !trapsInsteadOfExceptions),
             extraBinaryenArgs = extension.extraBinaryenArgs.get(),

@@ -2,6 +2,8 @@ package com.xalitoria.k2wasm.gradle.tasks
 
 import com.xalitoria.k2wasm.core.AbiMetadata
 import com.xalitoria.k2wasm.core.ChasmVerifier
+import com.xalitoria.k2wasm.core.ExpectedHostCall
+import com.xalitoria.k2wasm.core.HostCallMemoryCapture
 import com.xalitoria.k2wasm.core.MockMemoryWrite
 import com.xalitoria.k2wasm.core.SmokeCallSpec
 import com.xalitoria.k2wasm.core.WasmBinaryInspector
@@ -37,6 +39,9 @@ abstract class K2WasmVerifyTask : DefaultTask() {
 
     @get:Input
     abstract val allowedImports: MapProperty<String, Set<String>>
+
+    @get:Input
+    abstract val expectedImportSignatures: MapProperty<String, String>
 
     @get:Input
     abstract val forbiddenImportModules: SetProperty<String>
@@ -120,6 +125,12 @@ abstract class K2WasmVerifyTask : DefaultTask() {
     @get:Input
     abstract val mockMemoryWrites: ListProperty<MockMemoryWrite>
 
+    @get:Input
+    abstract val memoryCaptures: ListProperty<HostCallMemoryCapture>
+
+    @get:Input
+    abstract val expectedHostCalls: ListProperty<ExpectedHostCall>
+
     @get:InputFile
     @get:Optional
     @get:PathSensitive(PathSensitivity.NONE)
@@ -141,6 +152,7 @@ abstract class K2WasmVerifyTask : DefaultTask() {
         val baseContract = WasmContract(
             allowedImportModules = allowedImportModules.get(),
             allowedImports = allowedImports.get(),
+            expectedImportSignatures = expectedImportSignatures.get(),
             forbiddenImportModules = forbiddenImportModules.get(),
             forbiddenImports = forbiddenImports.get(),
             requiredExports = requiredExports.get().mapValues { (_, v) ->
@@ -189,6 +201,8 @@ abstract class K2WasmVerifyTask : DefaultTask() {
                 mockI32Returns = mockI32Returns.get(),
                 mockI64Returns = mockI64Returns.get(),
                 mockMemoryWrites = mockMemoryWrites.get(),
+                memoryCaptures = memoryCaptures.get(),
+                expectedHostCalls = expectedHostCalls.get(),
                 exportFuelBudgets = fuelBudgets,
                 fuelBudgetPerCall = fuelBudgetPerCall.get(),
                 maxInitFuel = contract.maxInitFuel,
@@ -201,6 +215,7 @@ abstract class K2WasmVerifyTask : DefaultTask() {
                         maxFuel = if (isDebug && !strictInDebug.get()) null else it.maxFuel,
                         wasmArgs = it.wasmArgs,
                         expectedValue = it.expectedValue,
+                        expectedHostCalls = it.expectedHostCalls,
                     )
                 },
             )

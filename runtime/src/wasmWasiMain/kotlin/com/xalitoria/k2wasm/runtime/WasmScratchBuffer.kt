@@ -3,8 +3,10 @@
 package com.xalitoria.k2wasm.runtime
 
 import kotlin.wasm.ExperimentalWasmInterop
+import kotlin.wasm.unsafe.ComponentModelInternalApi
 import kotlin.wasm.unsafe.Pointer
 import kotlin.wasm.unsafe.UnsafeWasmMemoryApi
+import kotlin.wasm.unsafe.componentModelRealloc
 import kotlin.wasm.unsafe.withScopedMemoryAllocator
 
 @OptIn(UnsafeWasmMemoryApi::class)
@@ -12,12 +14,21 @@ public actual inline fun <R> withScratchBuffer(
     capacityBytes: Int,
     block: (ScratchBuffer) -> R,
 ): R {
-    checkBounds(capacityBytes >= 0)
+    checkBounds(capacityBytes >= 0 && capacityBytes <= Int.MAX_VALUE - 7)
     return withScopedMemoryAllocator { allocator ->
         val alignedSize = (capacityBytes.coerceAtLeast(8) + 7) and 7.inv()
         val pointer = allocator.allocate(alignedSize)
         block(ScratchBuffer(pointer, capacityBytes))
     }
+}
+
+@OptIn(UnsafeWasmMemoryApi::class, ComponentModelInternalApi::class)
+public actual fun allocateScratchBuffer(capacityBytes: Int): ScratchBuffer {
+    checkBounds(capacityBytes >= 0 && capacityBytes <= Int.MAX_VALUE - 7)
+    val alignedSize = (capacityBytes.coerceAtLeast(8) + 7) and 7.inv()
+    val address = componentModelRealloc(originalPtr = 0, originalSize = 0, newSize = alignedSize)
+    checkBounds(address > 0)
+    return ScratchBuffer(Pointer(address.toUInt()), capacityBytes)
 }
 
 /**
@@ -87,6 +98,36 @@ public actual class ScratchBuffer @PublishedApi internal constructor(
 
     public actual fun putDoubleLe(offset: Int, value: Double) {
         putLongLe(offset, value.toRawBits())
+    }
+
+    public actual fun getShortBe(offset: Int): Short = reverseShortBytes(getShortLe(offset))
+
+    public actual fun putShortBe(offset: Int, value: Short) {
+        putShortLe(offset, reverseShortBytes(value))
+    }
+
+    public actual fun getIntBe(offset: Int): Int = reverseIntBytes(getIntLe(offset))
+
+    public actual fun putIntBe(offset: Int, value: Int) {
+        putIntLe(offset, reverseIntBytes(value))
+    }
+
+    public actual fun getLongBe(offset: Int): Long = reverseLongBytes(getLongLe(offset))
+
+    public actual fun putLongBe(offset: Int, value: Long) {
+        putLongLe(offset, reverseLongBytes(value))
+    }
+
+    public actual fun getFloatBe(offset: Int): Float = Float.fromBits(getIntBe(offset))
+
+    public actual fun putFloatBe(offset: Int, value: Float) {
+        putIntBe(offset, value.toRawBits())
+    }
+
+    public actual fun getDoubleBe(offset: Int): Double = Double.fromBits(getLongBe(offset))
+
+    public actual fun putDoubleBe(offset: Int, value: Double) {
+        putLongBe(offset, value.toRawBits())
     }
 
     public actual fun writeBytes(offset: Int, source: ByteArray, sourceOffset: Int, length: Int) {
