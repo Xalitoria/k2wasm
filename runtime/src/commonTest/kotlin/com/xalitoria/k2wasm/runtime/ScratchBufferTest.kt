@@ -330,4 +330,63 @@ class ScratchBufferTest {
         assertEquals(0x7766_5544_3322_1100L, second.getLongBe(0))
         assertFailsWith<IndexOutOfBoundsException> { first.getByte(64) }
     }
+
+    @Test
+    fun `rejects use after release of scoped ScratchBuffer`() {
+        var escaped: ScratchBuffer? = null
+        withScratchBuffer(capacityBytes = 16) { buffer ->
+            buffer.putIntLe(0, 7)
+            assertEquals(7, buffer.getIntLe(0))
+            escaped = buffer
+        }
+        val stale = escaped!!
+        assertFailsWith<IllegalStateException> { stale.getByte(0) }
+        assertFailsWith<IllegalStateException> { stale.putByte(0, 1) }
+        assertFailsWith<IllegalStateException> { stale.addressAt(0) }
+        assertFailsWith<IllegalStateException> { stale.clear(0, 4) }
+
+        var escapedOnThrow: ScratchBuffer? = null
+        assertFailsWith<IllegalArgumentException> {
+            withScratchBuffer(capacityBytes = 8) { buffer ->
+                escapedOnThrow = buffer
+                throw IllegalArgumentException("boom")
+            }
+        }
+        assertFailsWith<IllegalStateException> { escapedOnThrow!!.getByte(0) }
+    }
+
+    @Test
+    fun `keeps readVarInt and writeVarInt atomic and rejects 5th-byte overflow`() = withScratchBuffer(capacityBytes = 32) { buffer ->
+        // 5th byte 0x10 sets bit 32 (overflows unsigned 32-bit LEB128).
+        val overflowBytes = byteArrayOf(
+            0x80.toByte(),
+            0x80.toByte(),
+            0x80.toByte(),
+            0x80.toByte(),
+            0x10.toByte(),
+        )
+        buffer.writeBytes(4, overflowBytes)
+        buffer.withCursor(startOffset = 4, limitOffset = 16) { cursor ->
+            assertFailsWith<IllegalArgumentException> { cursor.readVarInt() }
+            assertEquals(4, cursor.position, "readVarInt must not advance position on 5th-byte overflow")
+        }
+
+        // Truncated VarInt must not advance position.
+        buffer.putByte(10, 0x80.toByte())
+        buffer.putByte(11, 0x81.toByte())
+        buffer.withCursor(startOffset = 10, limitOffset = 12) { cursor ->
+            assertFailsWith<IndexOutOfBoundsException> { cursor.readVarInt() }
+            assertEquals(10, cursor.position, "readVarInt must not advance position on truncation")
+        }
+
+        // writeVarInt with insufficient remaining space must not advance position or write partial bytes.
+        buffer.putByte(20, 0x5A)
+        buffer.putByte(21, 0x5B)
+        buffer.withCursor(startOffset = 20, limitOffset = 22) { cursor ->
+            assertFailsWith<IndexOutOfBoundsException> { cursor.writeVarInt(16_384) } // needs 3 bytes
+            assertEquals(20, cursor.position, "writeVarInt must not advance position on overflow")
+        }
+        assertEquals(0x5A.toByte(), buffer.getByte(20))
+        assertEquals(0x5B.toByte(), buffer.getByte(21))
+    }
 }

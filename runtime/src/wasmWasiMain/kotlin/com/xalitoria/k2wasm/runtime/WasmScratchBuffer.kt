@@ -18,7 +18,12 @@ public actual inline fun <R> withScratchBuffer(
     return withScopedMemoryAllocator { allocator ->
         val alignedSize = (capacityBytes.coerceAtLeast(8) + 7) and 7.inv()
         val pointer = allocator.allocate(alignedSize)
-        block(ScratchBuffer(pointer, capacityBytes))
+        val buffer = ScratchBuffer(pointer, capacityBytes)
+        try {
+            block(buffer)
+        } finally {
+            buffer.release()
+        }
     }
 }
 
@@ -27,9 +32,17 @@ public actual fun allocateScratchBuffer(capacityBytes: Int): ScratchBuffer {
     checkBounds(capacityBytes >= 0 && capacityBytes <= Int.MAX_VALUE - 7)
     val alignedSize = (capacityBytes.coerceAtLeast(8) + 7) and 7.inv()
     val address = componentModelRealloc(originalPtr = 0, originalSize = 0, newSize = alignedSize)
-    checkBounds(address > 0)
+    // Check != 0 (not > 0) so valid wasm32 linear-memory addresses >= 2 GiB are accepted.
+    checkBounds(address != 0)
     return ScratchBuffer(Pointer(address.toUInt()), capacityBytes)
 }
+
+// Intentionally throw message-less exceptions on wasmWasi so k2wasm-runtime never roots Kotlin's string pool.
+internal actual fun throwIllegalArgument(message: String): Nothing =
+    throw IllegalArgumentException()
+
+internal actual fun throwIndexOutOfBounds(message: String): Nothing =
+    throw IndexOutOfBoundsException()
 
 /**
  * WebAssembly (`wasmWasi`) linear-memory implementation of [ScratchBuffer] backed by Kotlin's
@@ -41,50 +54,73 @@ public actual class ScratchBuffer @PublishedApi internal constructor(
     private val basePointer: Pointer,
     public actual val capacityBytes: Int,
 ) {
+    private var released: Boolean = false
+
+    @PublishedApi
+    internal fun release() {
+        released = true
+    }
+
+    private fun ensureActive() {
+        if (released) throw IllegalStateException()
+    }
+
     public actual val baseAddress: Int
-        get() = basePointer.address.toInt()
+        get() {
+            ensureActive()
+            return basePointer.address.toInt()
+        }
 
     public actual fun addressAt(offset: Int): Int {
+        ensureActive()
         checkBounds(offset in 0..capacityBytes)
         return (basePointer + offset).address.toInt()
     }
 
     public actual fun getByte(offset: Int): Byte {
+        ensureActive()
         checkBounds(offset in 0 until capacityBytes)
         return (basePointer + offset).loadByte()
     }
 
     public actual fun putByte(offset: Int, value: Byte) {
+        ensureActive()
         checkBounds(offset in 0 until capacityBytes)
         (basePointer + offset).storeByte(value)
     }
 
     public actual fun getShortLe(offset: Int): Short {
+        ensureActive()
         checkSlice(capacityBytes, offset, 2)
         return (basePointer + offset).loadShort()
     }
 
     public actual fun putShortLe(offset: Int, value: Short) {
+        ensureActive()
         checkSlice(capacityBytes, offset, 2)
         (basePointer + offset).storeShort(value)
     }
 
     public actual fun getIntLe(offset: Int): Int {
+        ensureActive()
         checkSlice(capacityBytes, offset, 4)
         return (basePointer + offset).loadInt()
     }
 
     public actual fun putIntLe(offset: Int, value: Int) {
+        ensureActive()
         checkSlice(capacityBytes, offset, 4)
         (basePointer + offset).storeInt(value)
     }
 
     public actual fun getLongLe(offset: Int): Long {
+        ensureActive()
         checkSlice(capacityBytes, offset, 8)
         return (basePointer + offset).loadLong()
     }
 
     public actual fun putLongLe(offset: Int, value: Long) {
+        ensureActive()
         checkSlice(capacityBytes, offset, 8)
         (basePointer + offset).storeLong(value)
     }
@@ -132,6 +168,7 @@ public actual class ScratchBuffer @PublishedApi internal constructor(
     }
 
     public actual fun writeBytes(offset: Int, source: ByteArray, sourceOffset: Int, length: Int) {
+        ensureActive()
         checkSlice(capacityBytes, offset, length)
         checkSlice(source.size, sourceOffset, length)
         var target = basePointer + offset
@@ -145,6 +182,7 @@ public actual class ScratchBuffer @PublishedApi internal constructor(
     }
 
     public actual fun readBytes(offset: Int, destination: ByteArray, destinationOffset: Int, length: Int) {
+        ensureActive()
         checkSlice(capacityBytes, offset, length)
         checkSlice(destination.size, destinationOffset, length)
         var source = basePointer + offset
@@ -158,6 +196,7 @@ public actual class ScratchBuffer @PublishedApi internal constructor(
     }
 
     public actual fun writeUtf8(offset: Int, value: CharSequence): Int {
+        ensureActive()
         checkBounds(offset in 0..capacityBytes)
         val ptr = basePointer
         return Utf8ScratchCodec.encodeInto(value, offset, capacityBytes - offset) { targetOffset, byte ->
@@ -166,6 +205,7 @@ public actual class ScratchBuffer @PublishedApi internal constructor(
     }
 
     public actual fun readUtf8(offset: Int, byteLength: Int): String {
+        ensureActive()
         checkSlice(capacityBytes, offset, byteLength)
         if (byteLength == 0) return ""
         val bytes = ByteArray(byteLength)
@@ -174,11 +214,12 @@ public actual class ScratchBuffer @PublishedApi internal constructor(
     }
 
     public actual fun clear(offset: Int, length: Int) {
+        ensureActive()
         checkSlice(capacityBytes, offset, length)
         var ptr = basePointer + offset
         val end = offset + length
         var cursor = offset
-        while (cursor + 8 <= end) {
+        while (cursor <= end - 8) {
             ptr.storeLong(0L)
             ptr += 8
             cursor += 8

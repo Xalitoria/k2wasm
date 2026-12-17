@@ -3,46 +3,83 @@ package com.xalitoria.k2wasm.runtime
 public actual inline fun <R> withScratchBuffer(
     capacityBytes: Int,
     block: (ScratchBuffer) -> R,
-): R = block(ScratchBuffer(capacityBytes))
+): R {
+    val buffer = ScratchBuffer(capacityBytes)
+    return try {
+        block(buffer)
+    } finally {
+        buffer.release()
+    }
+}
 
 public actual fun allocateScratchBuffer(capacityBytes: Int): ScratchBuffer =
     ScratchBuffer(capacityBytes)
 
+internal actual fun throwIllegalArgument(message: String): Nothing =
+    throw IllegalArgumentException(message)
+
+internal actual fun throwIndexOutOfBounds(message: String): Nothing =
+    throw IndexOutOfBoundsException(message)
+
 /**
- * Heap [ByteArray]-backed [ScratchBuffer] implementation shared by `jvm` and Kotlin/Native targets
- * (with `baseAddress == 0`) so `commonMain` codecs can be unit-tested natively without a Wasm runtime.
+ * Heap [ByteArray]-backed [ScratchBuffer] implementation shared by `jvm`, `wasmJs`, and
+ * Kotlin/Native targets (with `baseAddress == 0`) so `commonMain` codecs can be unit-tested
+ * natively without a WASI runtime.
  */
 public actual class ScratchBuffer @PublishedApi internal constructor(
     public actual val capacityBytes: Int,
 ) {
     private val backingBytes: ByteArray
+    private var released: Boolean = false
 
     init {
         checkBounds(capacityBytes >= 0)
         backingBytes = ByteArray(capacityBytes)
     }
 
-    public actual val baseAddress: Int = 0
+    @PublishedApi
+    internal fun release() {
+        released = true
+    }
+
+    private fun ensureActive() {
+        if (released) {
+            throw IllegalStateException("ScratchBuffer has been released and cannot be used outside withScratchBuffer.")
+        }
+    }
+
+    public actual val baseAddress: Int
+        get() {
+            ensureActive()
+            return 0
+        }
 
     /** Exposes the underlying backing array for host-side assertions in unit tests. */
-    public fun backingArray(): ByteArray = backingBytes
+    public fun backingArray(): ByteArray {
+        ensureActive()
+        return backingBytes
+    }
 
     public actual fun addressAt(offset: Int): Int {
+        ensureActive()
         checkBounds(offset in 0..capacityBytes)
         return offset
     }
 
     public actual fun getByte(offset: Int): Byte {
+        ensureActive()
         checkBounds(offset in 0 until capacityBytes)
         return backingBytes[offset]
     }
 
     public actual fun putByte(offset: Int, value: Byte) {
+        ensureActive()
         checkBounds(offset in 0 until capacityBytes)
         backingBytes[offset] = value
     }
 
     public actual fun getShortLe(offset: Int): Short {
+        ensureActive()
         checkSlice(capacityBytes, offset, 2)
         val low = backingBytes[offset].toInt() and 0xFF
         val high = backingBytes[offset + 1].toInt() and 0xFF
@@ -50,6 +87,7 @@ public actual class ScratchBuffer @PublishedApi internal constructor(
     }
 
     public actual fun putShortLe(offset: Int, value: Short) {
+        ensureActive()
         checkSlice(capacityBytes, offset, 2)
         val bits = value.toInt()
         backingBytes[offset] = (bits and 0xFF).toByte()
@@ -57,6 +95,7 @@ public actual class ScratchBuffer @PublishedApi internal constructor(
     }
 
     public actual fun getIntLe(offset: Int): Int {
+        ensureActive()
         checkSlice(capacityBytes, offset, 4)
         return (backingBytes[offset].toInt() and 0xFF) or
             ((backingBytes[offset + 1].toInt() and 0xFF) shl 8) or
@@ -65,6 +104,7 @@ public actual class ScratchBuffer @PublishedApi internal constructor(
     }
 
     public actual fun putIntLe(offset: Int, value: Int) {
+        ensureActive()
         checkSlice(capacityBytes, offset, 4)
         backingBytes[offset] = (value and 0xFF).toByte()
         backingBytes[offset + 1] = ((value ushr 8) and 0xFF).toByte()
@@ -73,6 +113,7 @@ public actual class ScratchBuffer @PublishedApi internal constructor(
     }
 
     public actual fun getLongLe(offset: Int): Long {
+        ensureActive()
         checkSlice(capacityBytes, offset, 8)
         val low = getIntLe(offset).toLong() and 0xFFFF_FFFFL
         val high = getIntLe(offset + 4).toLong()
@@ -80,6 +121,7 @@ public actual class ScratchBuffer @PublishedApi internal constructor(
     }
 
     public actual fun putLongLe(offset: Int, value: Long) {
+        ensureActive()
         checkSlice(capacityBytes, offset, 8)
         putIntLe(offset, value.toInt())
         putIntLe(offset + 4, (value ushr 32).toInt())
@@ -128,18 +170,21 @@ public actual class ScratchBuffer @PublishedApi internal constructor(
     }
 
     public actual fun writeBytes(offset: Int, source: ByteArray, sourceOffset: Int, length: Int) {
+        ensureActive()
         checkSlice(capacityBytes, offset, length)
         checkSlice(source.size, sourceOffset, length)
         source.copyInto(backingBytes, destinationOffset = offset, startIndex = sourceOffset, endIndex = sourceOffset + length)
     }
 
     public actual fun readBytes(offset: Int, destination: ByteArray, destinationOffset: Int, length: Int) {
+        ensureActive()
         checkSlice(capacityBytes, offset, length)
         checkSlice(destination.size, destinationOffset, length)
         backingBytes.copyInto(destination, destinationOffset = destinationOffset, startIndex = offset, endIndex = offset + length)
     }
 
     public actual fun writeUtf8(offset: Int, value: CharSequence): Int {
+        ensureActive()
         checkBounds(offset in 0..capacityBytes)
         return Utf8ScratchCodec.encodeInto(value, offset, capacityBytes - offset) { targetOffset, byte ->
             backingBytes[targetOffset] = byte
@@ -147,19 +192,29 @@ public actual class ScratchBuffer @PublishedApi internal constructor(
     }
 
     public actual fun readUtf8(offset: Int, byteLength: Int): String {
+        ensureActive()
         checkSlice(capacityBytes, offset, byteLength)
         if (byteLength == 0) return ""
         return backingBytes.decodeToString(startIndex = offset, endIndex = offset + byteLength)
     }
 
     public actual fun clear(offset: Int, length: Int) {
+        ensureActive()
         checkSlice(capacityBytes, offset, length)
         backingBytes.fill(0, fromIndex = offset, toIndex = offset + length)
     }
 
     public companion object {
         /** Creates a standalone `ByteArray`-backed [ScratchBuffer] for unit testing host/guest codecs. */
-        public fun forJvmTesting(capacityBytes: Int = DEFAULT_SCRATCH_CAPACITY_BYTES): ScratchBuffer =
+        public fun forTesting(capacityBytes: Int = DEFAULT_SCRATCH_CAPACITY_BYTES): ScratchBuffer =
             ScratchBuffer(capacityBytes)
+
+        /** Creates a standalone `ByteArray`-backed [ScratchBuffer] for unit testing host/guest codecs. */
+        @Deprecated(
+            message = "Use forTesting() or allocateScratchBuffer().",
+            replaceWith = ReplaceWith("forTesting(capacityBytes)"),
+        )
+        public fun forJvmTesting(capacityBytes: Int = DEFAULT_SCRATCH_CAPACITY_BYTES): ScratchBuffer =
+            forTesting(capacityBytes)
     }
 }

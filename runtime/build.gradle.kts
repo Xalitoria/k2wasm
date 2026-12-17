@@ -25,7 +25,15 @@ kotlin {
     linuxX64()
     linuxArm64()
     macosArm64()
+    iosArm64()
+    iosSimulatorArm64()
+    iosX64()
     mingwX64()
+
+    @OptIn(ExperimentalWasmDsl::class)
+    wasmJs {
+        nodejs()
+    }
 
     @OptIn(ExperimentalWasmDsl::class)
     wasmWasi {
@@ -40,6 +48,9 @@ kotlin {
             dependsOn(nonWasmMain)
         }
         nativeMain.configure {
+            dependsOn(nonWasmMain)
+        }
+        named("wasmJsMain").configure {
             dependsOn(nonWasmMain)
         }
         commonTest.dependencies {

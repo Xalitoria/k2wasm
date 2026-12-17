@@ -7,12 +7,17 @@ public const val DEFAULT_SCRATCH_CAPACITY_BYTES: Int = 65_536
  * Allocates a bounds-checked [ScratchBuffer] of [capacityBytes] for the duration of [block] and
  * releases it automatically upon return (even on exception).
  *
+ * **Lifetime contract**: Callers must **not** retain or return the [ScratchBuffer] (or any
+ * [ScratchCursor] wrapping it) beyond [block]. Accessing a released buffer throws
+ * [IllegalStateException] on both `wasmWasi` and non-Wasm targets so escaped references fail loudly
+ * in unit tests as well as at runtime.
+ *
  * On `wasmWasi`, this delegates directly to Kotlin's public `withScopedMemoryAllocator`, so it
  * never overwrites offset `0` or static data, never leaks linear memory, is re-entrant for nested
  * calls, and requires zero internal stdlib APIs.
  *
- * On `jvm` and Kotlin/Native targets, this allocates a `ByteArray`-backed [ScratchBuffer] (with
- * `baseAddress == 0`) so `commonMain` code can be unit-tested natively without a Wasm runtime.
+ * On `jvm`, `wasmJs`, and Kotlin/Native targets, this allocates a `ByteArray`-backed [ScratchBuffer]
+ * (with `baseAddress == 0`) so `commonMain` code can be unit-tested natively without a Wasm runtime.
  */
 public expect inline fun <R> withScratchBuffer(
     capacityBytes: Int = DEFAULT_SCRATCH_CAPACITY_BYTES,
@@ -39,7 +44,7 @@ public expect inline fun <R> withScratchBuffer(
  * very first call pays the one-time `FreeListAllocator` setup cost (typically ~100 fuel) — leave
  * enough fuel headroom on `on_enable()` or that first call.
  *
- * On `jvm` and Kotlin/Native targets, this allocates a `ByteArray`-backed [ScratchBuffer].
+ * On `jvm`, `wasmJs`, and Kotlin/Native targets, this allocates a `ByteArray`-backed [ScratchBuffer].
  */
 public expect fun allocateScratchBuffer(
     capacityBytes: Int = DEFAULT_SCRATCH_CAPACITY_BYTES,
@@ -50,7 +55,7 @@ public expect fun allocateScratchBuffer(
  * little-endian and big-endian primitives).
  *
  * Obtain a scoped instance via [withScratchBuffer] or a persistent reusable instance via
- * [allocateScratchBuffer]. On `jvm` and Kotlin/Native, you may also inspect the backing array via
+ * [allocateScratchBuffer]. On non-Wasm targets, you may also inspect the backing array via
  * `backingArray()`.
  */
 public expect class ScratchBuffer {
@@ -59,7 +64,7 @@ public expect class ScratchBuffer {
 
     /**
      * Base linear-memory byte address of index `0` inside the module's exported `"memory"`.
-     * Returns `0` on JVM where linear memory is backed by a heap [ByteArray].
+     * Returns `0` on non-Wasm targets where linear memory is backed by a heap [ByteArray].
      */
     public val baseAddress: Int
 
@@ -154,7 +159,7 @@ public expect class ScratchBuffer {
      */
     public fun writeUtf8(offset: Int, value: CharSequence): Int
 
-    /** Decodes [byteLength] UTF-8 bytes starting at [offset] into a Kotlin [String]. */
+    /** Decodes [byteLength] UTF-8 bytes starting at [offset] into a Kotlin [String] (allocates on heap). */
     public fun readUtf8(offset: Int, byteLength: Int): String
 
     /** Zero-fills [length] bytes starting at [offset]. */
@@ -162,8 +167,15 @@ public expect class ScratchBuffer {
 }
 
 /**
- * Lightweight, allocation-free cursor over a [ScratchBuffer] slice for sequential little-endian
- * binary reading and writing (e.g., fixed-width event payloads, packets, or host ABI structs).
+ * Lightweight, bounds-checked cursor over a [ScratchBuffer] slice for sequential little-endian and
+ * big-endian binary reading and writing (e.g., fixed-width event payloads, packets, or host ABI
+ * structs).
+ *
+ * **Allocation note**: `ScratchCursor` is a regular heap-allocated class (not allocation-free per
+ * construction). Constructing `ScratchCursor(...)` or calling [withCursor] inside a [WasmNoAlloc]
+ * scope allocates on the WasmGC heap and is flagged by the compiler plugin. For zero-allocation hot
+ * paths, construct a `ScratchCursor` once alongside a persistent [allocateScratchBuffer] and reuse
+ * it via [reset].
  */
 public class ScratchCursor(
     private val buffer: ScratchBuffer,
@@ -293,6 +305,7 @@ public class ScratchCursor(
         position += length
     }
 
+    /** Decodes [byteLength] UTF-8 bytes starting at [position] into a [String] (allocates on heap). */
     public fun readUtf8(byteLength: Int): String {
         requireRemaining(byteLength)
         val value = buffer.readUtf8(position, byteLength)
@@ -300,15 +313,30 @@ public class ScratchCursor(
         return value
     }
 
-    /** Reads a standard 1–5 byte LEB128 32-bit VarInt (used by WebAssembly, Protobuf, and network protocols). */
+    /**
+     * Reads a 1–5 byte unsigned 32-bit LEB128 VarInt (returning its raw two's-complement 32-bit
+     * bit pattern, matching WebAssembly `u32`, Protobuf `uint32`, and Minecraft `VarInt` — note
+     * that `-1` is encoded as 5 bytes `FF FF FF FF 0F`, unlike WebAssembly signed `s32` or
+     * Protobuf `int32`).
+     *
+     * This operation is atomic: on truncation ([IndexOutOfBoundsException]) or 5th-byte overflow /
+     * >5-byte input ([IllegalArgumentException]), [position] is left unchanged.
+     */
     public fun readVarInt(): Int {
+        var cursor = position
         var result = 0
         var shift = 0
         while (true) {
-            if (shift >= 35) throw IllegalArgumentException()
-            val byte = readUByte()
+            if (cursor >= limitOffset) throwIndexOutOfBounds("Truncated VarInt")
+            val byte = buffer.getByte(cursor++).toInt() and 0xFF
+            if (shift == 28 && (byte and 0xF0) != 0) {
+                throwIllegalArgument("VarInt exceeds 32-bit unsigned range")
+            }
             result = result or ((byte and 0x7F) shl shift)
-            if ((byte and 0x80) == 0) return result
+            if ((byte and 0x80) == 0) {
+                position = cursor
+                return result
+            }
             shift += 7
         }
     }
@@ -401,19 +429,35 @@ public class ScratchCursor(
         return written
     }
 
-    /** Writes a standard 1–5 byte LEB128 32-bit VarInt and returns the number of bytes written. */
+    /**
+     * Writes a 1–5 byte unsigned 32-bit LEB128 VarInt (two's-complement 32-bit bit pattern; see
+     * [readVarInt]) and returns the number of bytes written.
+     *
+     * This operation is atomic: if [remaining] is smaller than the encoded length,
+     * [IndexOutOfBoundsException] is thrown before writing any bytes or advancing [position].
+     */
     public fun writeVarInt(value: Int): Int {
+        val needed = varIntLength(value)
+        requireRemaining(needed)
         var remainingBits = value
-        var written = 0
+        var cursor = position
         do {
             var byte = remainingBits and 0x7F
             remainingBits = remainingBits ushr 7
             if (remainingBits != 0) byte = byte or 0x80
-            writeByte(byte.toByte())
-            written++
+            buffer.putByte(cursor++, byte.toByte())
         } while (remainingBits != 0)
-        return written
+        position = cursor
+        return needed
     }
+}
+
+private fun varIntLength(value: Int): Int = when {
+    (value and 0.inv().shl(7)) == 0 -> 1
+    (value and 0.inv().shl(14)) == 0 -> 2
+    (value and 0.inv().shl(21)) == 0 -> 3
+    (value and 0.inv().shl(28)) == 0 -> 4
+    else -> 5
 }
 
 /**
@@ -426,7 +470,13 @@ public fun ScratchBuffer.sliceAddress(offset: Int, length: Int): Int {
     return addressAt(offset)
 }
 
-/** Creates a [ScratchCursor] bounded to `[startOffset, limitOffset)` and passes it to [block]. */
+/**
+ * Allocates a new [ScratchCursor] bounded to `[startOffset, limitOffset)` and passes it to [block].
+ *
+ * Note: Because this constructs a heap-allocated [ScratchCursor], it is flagged inside
+ * [WasmNoAlloc] scopes. Reuse a pre-allocated [ScratchCursor] via [ScratchCursor.reset] on
+ * allocation-free hot paths.
+ */
 public inline fun <R> ScratchBuffer.withCursor(
     startOffset: Int = 0,
     limitOffset: Int = capacityBytes,
@@ -436,7 +486,6 @@ public inline fun <R> ScratchBuffer.withCursor(
     return block(ScratchCursor(this, startOffset, limitOffset))
 }
 
-@PublishedApi
 internal object Utf8ScratchCodec {
     /** Returns the exact UTF-8 byte count of [value] (replacing unpaired surrogates with U+FFFD). */
     internal fun encodedLength(value: CharSequence): Int {
@@ -504,32 +553,32 @@ internal object Utf8ScratchCodec {
     }
 }
 
+internal expect fun throwIllegalArgument(message: String): Nothing
+
+internal expect fun throwIndexOutOfBounds(message: String): Nothing
+
 @PublishedApi
 internal fun checkBounds(condition: Boolean) {
     if (!condition) throw IndexOutOfBoundsException()
 }
 
-@PublishedApi
 internal fun checkSlice(capacityBytes: Int, offset: Int, length: Int) {
     if (offset < 0 || length < 0 || offset > capacityBytes - length) {
         throw IndexOutOfBoundsException()
     }
 }
 
-@PublishedApi
 internal fun reverseShortBytes(value: Short): Short {
     val bits = value.toInt()
     return (((bits and 0xFF) shl 8) or ((bits ushr 8) and 0xFF)).toShort()
 }
 
-@PublishedApi
 internal fun reverseIntBytes(value: Int): Int =
     ((value and 0x0000_00FF) shl 24) or
         ((value and 0x0000_FF00) shl 8) or
         ((value ushr 8) and 0x0000_FF00) or
         ((value ushr 24) and 0x0000_00FF)
 
-@PublishedApi
 internal fun reverseLongBytes(value: Long): Long {
     val low = reverseIntBytes(value.toInt()).toLong() shl 32
     val high = reverseIntBytes((value ushr 32).toInt()).toLong() and 0xFFFF_FFFFL
