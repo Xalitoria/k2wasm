@@ -37,6 +37,13 @@ subprojects {
                 }
                 organization {
                     name.set("Xalitoria")
+                    url.set("https://xalitoria.com")
+                }
+                developers {
+                    developer {
+                        id.set("audizian")
+                        name.set("audizian")
+                    }
                 }
             }
         }

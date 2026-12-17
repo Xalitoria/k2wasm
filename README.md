@@ -182,7 +182,7 @@ When bumping the Kotlin version (currently `2.5.0`), re-verify these lockstep AP
 
 ## License
 
-Copyright (c) 2026 Xalitoria.
+Copyright (C) 2026 Xalitoria.
 
 This project is licensed under the **Mozilla Public License Version 2.0 (`MPL-2.0`)** — see [LICENSE](LICENSE) for the full text.
 
