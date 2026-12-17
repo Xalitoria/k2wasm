@@ -357,6 +357,222 @@ object WasmStripper {
         return output.toByteArray()
     }
 
+    /**
+     * Ensures the module exports a `() -> ()` function named [exportName] (default
+     * `"_initialize"`). If an export with that name already exists, returns [wasmBytes] unchanged;
+     * otherwise appends a minimal empty `() -> ()` function (reusing a top-level `() -> ()` type
+     * when present, or appending one to the type section) and exports it.
+     */
+    fun ensureExportedEmptyFunction(wasmBytes: ByteArray, exportName: String = "_initialize"): ByteArray {
+        if (wasmBytes.size < 8) return wasmBytes.copyOf()
+        var totalDefinedTypes = 0
+        var existingVoidVoidType: Int? = null
+        var importedFuncCount = 0
+        var definedFuncCount = 0
+        var hasTypeSection = false
+        var hasFuncSection = false
+        var hasExportSection = false
+        var hasCodeSection = false
+
+        val scan = ByteReader(wasmBytes, 8)
+        while (scan.hasRemaining()) {
+            val sid = scan.readU8()
+            val sz = scan.readUleb32()
+            val payloadStart = scan.position
+            val payloadEnd = payloadStart + sz
+            when (sid) {
+                1 -> {
+                    hasTypeSection = true
+                    val found = scanTypesForVoidVoid(wasmBytes, payloadStart, payloadEnd)
+                    totalDefinedTypes = found.first
+                    existingVoidVoidType = found.second
+                }
+                2 -> {
+                    val count = scan.readUleb32()
+                    repeat(count) {
+                        if (scan.position >= payloadEnd) return@repeat
+                        scan.skipName(payloadEnd)
+                        scan.skipName(payloadEnd)
+                        when (scan.readU8()) {
+                            0x00 -> { importedFuncCount++; scan.readUleb32() }
+                            0x01 -> { scan.skipRefType(); scan.skipLimits() }
+                            0x02 -> scan.skipLimits()
+                            0x03 -> { scan.skipValType(); scan.readU8() }
+                            0x04 -> { scan.readU8(); scan.readUleb32() }
+                            else -> scan.position = payloadEnd
+                        }
+                    }
+                }
+                3 -> {
+                    hasFuncSection = true
+                    definedFuncCount = scan.readUleb32()
+                }
+                7 -> {
+                    hasExportSection = true
+                    val count = scan.readUleb32()
+                    repeat(count) {
+                        val name = scan.readUtf8Name(payloadEnd)
+                        scan.readU8()
+                        scan.readUleb32()
+                        if (name == exportName) return wasmBytes.copyOf()
+                    }
+                }
+                10 -> hasCodeSection = true
+            }
+            scan.position = payloadEnd
+        }
+
+        val voidTypeIndex = existingVoidVoidType ?: totalDefinedTypes
+        val needNewType = existingVoidVoidType == null
+        val newFuncIndex = importedFuncCount + definedFuncCount
+        val exportEntry = ByteArrayOutputStream(exportName.length + 8).apply {
+            val nameBytes = exportName.encodeToByteArray()
+            writeUleb32(nameBytes.size)
+            write(nameBytes)
+            write(0x00)
+            writeUleb32(newFuncIndex)
+        }.toByteArray()
+
+        val output = ByteArrayOutputStream(wasmBytes.size + exportEntry.size + 32)
+        output.write(wasmBytes, 0, 8)
+        var emittedType = !needNewType || hasTypeSection
+        var emittedFunc = hasFuncSection
+        var emittedExport = hasExportSection
+        var emittedCode = hasCodeSection
+
+        fun emitMissingBefore(nextSectionId: Int) {
+            if (nextSectionId == 0) return
+            if (!emittedType && nextSectionId > 1) {
+                val body = byteArrayOf(0x01, 0x60, 0x00, 0x00)
+                output.write(1); output.writeUleb32(body.size); output.write(body)
+                emittedType = true
+            }
+            if (!emittedFunc && nextSectionId > 3) {
+                val body = ByteArrayOutputStream().apply { writeUleb32(1); writeUleb32(voidTypeIndex) }.toByteArray()
+                output.write(3); output.writeUleb32(body.size); output.write(body)
+                emittedFunc = true
+            }
+            if (!emittedExport && nextSectionId > 7) {
+                writeExportSection(output, listOf(exportEntry))
+                emittedExport = true
+            }
+            if (!emittedCode && nextSectionId > 10) {
+                val body = byteArrayOf(0x01, 0x02, 0x00, 0x0B)
+                output.write(10); output.writeUleb32(body.size); output.write(body)
+                emittedCode = true
+            }
+        }
+
+        val reader = ByteReader(wasmBytes, 8)
+        while (reader.hasRemaining()) {
+            val sectionStart = reader.position
+            val sid = reader.readU8()
+            val sz = reader.readUleb32()
+            val payloadEnd = reader.position + sz
+            emitMissingBefore(sid)
+            when (sid) {
+                1 -> if (needNewType) {
+                    val count = reader.readUleb32()
+                    val existing = wasmBytes.copyOfRange(reader.position, payloadEnd)
+                    val body = ByteArrayOutputStream(existing.size + 8).apply {
+                        writeUleb32(count + 1)
+                        write(existing)
+                        write(0x60); write(0x00); write(0x00)
+                    }.toByteArray()
+                    output.write(1); output.writeUleb32(body.size); output.write(body)
+                } else {
+                    output.write(wasmBytes, sectionStart, payloadEnd - sectionStart)
+                }
+                3 -> {
+                    val count = reader.readUleb32()
+                    val existing = wasmBytes.copyOfRange(reader.position, payloadEnd)
+                    val body = ByteArrayOutputStream(existing.size + 8).apply {
+                        writeUleb32(count + 1)
+                        write(existing)
+                        writeUleb32(voidTypeIndex)
+                    }.toByteArray()
+                    output.write(3); output.writeUleb32(body.size); output.write(body)
+                }
+                7 -> {
+                    val count = reader.readUleb32()
+                    val existing = wasmBytes.copyOfRange(reader.position, payloadEnd)
+                    val body = ByteArrayOutputStream(existing.size + exportEntry.size + 4).apply {
+                        writeUleb32(count + 1)
+                        write(existing)
+                        write(exportEntry)
+                    }.toByteArray()
+                    output.write(7); output.writeUleb32(body.size); output.write(body)
+                }
+                10 -> {
+                    val count = reader.readUleb32()
+                    val existing = wasmBytes.copyOfRange(reader.position, payloadEnd)
+                    val body = ByteArrayOutputStream(existing.size + 8).apply {
+                        writeUleb32(count + 1)
+                        write(existing)
+                        write(0x02); write(0x00); write(0x0B)
+                    }.toByteArray()
+                    output.write(10); output.writeUleb32(body.size); output.write(body)
+                }
+                else -> output.write(wasmBytes, sectionStart, payloadEnd - sectionStart)
+            }
+            reader.position = payloadEnd
+        }
+        emitMissingBefore(Int.MAX_VALUE)
+        return output.toByteArray()
+    }
+
+    private fun scanTypesForVoidVoid(bytes: ByteArray, start: Int, end: Int): Pair<Int, Int?> {
+        val reader = ByteReader(bytes, start)
+        var typeIndex = 0
+        var voidVoid: Int? = null
+        fun scanSubType(inRecGroup: Boolean) {
+            val form = reader.readU8()
+            val compForm = if (form == 0x50 || form == 0x4F) {
+                repeat(reader.readUleb32()) { reader.readUleb32() }
+                reader.readU8()
+            } else {
+                form
+            }
+            when (compForm) {
+                0x60 -> {
+                    val pCount = reader.readUleb32()
+                    repeat(pCount) { reader.skipValType() }
+                    val rCount = reader.readUleb32()
+                    repeat(rCount) { reader.skipValType() }
+                    if (!inRecGroup && form == 0x60 && pCount == 0 && rCount == 0 && voidVoid == null) {
+                        voidVoid = typeIndex
+                    }
+                }
+                0x5F -> {
+                    repeat(reader.readUleb32()) {
+                        reader.skipStorageType()
+                        reader.readU8()
+                    }
+                }
+                0x5E -> {
+                    reader.skipStorageType()
+                    reader.readU8()
+                }
+                0x5D -> reader.skipHeapType()
+                else -> reader.position = end
+            }
+            typeIndex++
+        }
+        val count = reader.readUleb32()
+        repeat(count) {
+            if (reader.position >= end) return@repeat
+            val peek = bytes[reader.position].toInt() and 0xFF
+            if (peek == 0x4E) {
+                reader.readU8()
+                val recCount = reader.readUleb32()
+                repeat(recCount) { if (reader.position < end) scanSubType(inRecGroup = true) }
+            } else {
+                scanSubType(inRecGroup = false)
+            }
+        }
+        return typeIndex to voidVoid
+    }
+
     private fun writeExportSection(output: ByteArrayOutputStream, entries: List<ByteArray>) {
         val body = ByteArrayOutputStream()
         body.writeUleb32(entries.size)

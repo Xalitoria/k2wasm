@@ -12,8 +12,86 @@ data class IrDeclarationSize(
     val irBytes: Long,
 )
 
-/** Formats concise CLI tables and deterministic JSON build reports (similar to `twiggy` / `cargo-bloat`). */
+/** Parsed snapshot of a previously generated `k2wasmReport` JSON file for baseline comparisons. */
+data class ReportSnapshot(
+    val moduleName: String,
+    val profileName: String,
+    val runtimeTargetName: String,
+    val rawBytes: Int,
+    val deflateBytes: Int,
+    val gzipBytes: Int,
+    val sha256: String,
+    val definedFunctions: Int,
+    val importedFunctions: Int,
+    val tags: Int,
+    val features: Set<String>,
+    val sectionBytes: Map<String, Int>,
+    val imports: Set<String>,
+    val exports: Set<String>,
+)
+
+data class SectionDelta(
+    val name: String,
+    val beforeBytes: Int,
+    val afterBytes: Int,
+) {
+    val deltaBytes: Int get() = afterBytes - beforeBytes
+}
+
+/** Structural size and ABI diff between a baseline and current [ReportSnapshot]. */
+data class ReportDiff(
+    val baseline: ReportSnapshot,
+    val current: ReportSnapshot,
+    val rawDelta: Int,
+    val deflateDelta: Int,
+    val gzipDelta: Int,
+    val definedFunctionsDelta: Int,
+    val tagsDelta: Int,
+    val addedImports: List<String>,
+    val removedImports: List<String>,
+    val addedExports: List<String>,
+    val removedExports: List<String>,
+    val addedFeatures: List<String>,
+    val removedFeatures: List<String>,
+    val sectionDeltas: List<SectionDelta>,
+)
+
+/** Formats concise CLI tables, actionable bloat hints, diffs, and deterministic JSON build reports. */
 object SizeReport {
+    fun analyzeHints(
+        stats: WasmModuleStats,
+        profileName: String,
+        capabilityAudit: CapabilityAudit? = null,
+    ): List<String> = buildList {
+        val isDebug = profileName.equals("debug", ignoreCase = true)
+        if (!isDebug && stats.exports.any { it.name == "cabi_realloc" }) {
+            add("Export 'cabi_realloc' is present; leave dropComponentModelExports = true unless targeting the Wasm Component Model.")
+        }
+        val dataBytes = stats.sections.firstOrNull { it.name == "data" }?.totalBytes ?: 0
+        if (!isDebug && dataBytes >= 2_048) {
+            add(
+                "Data section is ${formatBytes(dataBytes)} (often Kotlin stdlib's FreeListAllocator/error string pool from linear-memory use such as withScratchBuffer or println).",
+            )
+        }
+        if (!isDebug && stats.imports.any { it.qualifiedName == "wasi_snapshot_preview1.random_get" }) {
+            add(
+                "Imports 'wasi_snapshot_preview1.random_get' (usually rooted by FreeListAllocator/ArrayList or kotlin.random.Random). Try '-Pk2wasm.profile=ultra-tiny' if unused.",
+            )
+        }
+        if (!isDebug && stats.tagCount > 0 && profileName.lowercase() !in setOf("tiny", "ultra-tiny")) {
+            add("Contains ${stats.tagCount} exception tag(s). Switch to profile 'tiny' or 'ultra-tiny' to lower throws to traps.")
+        }
+        if (!isDebug && stats.hasStartSection) {
+            add("Contains a Wasm 'start' section; set convertStartToInitialize = true (or strictReactor()) for strict WASI reactor hosts.")
+        }
+        if (capabilityAudit != null && capabilityAudit.unusedCapabilities.isNotEmpty()) {
+            add("Declared @WasmCapability unused in final binary: ${capabilityAudit.unusedCapabilities.joinToString()}.")
+        }
+        if (capabilityAudit != null && capabilityAudit.undocumentedImports.isNotEmpty()) {
+            add("Non-WASI imports missing @WasmCapability: ${capabilityAudit.undocumentedImports.joinToString()}.")
+        }
+    }
+
     fun formatText(
         moduleName: String,
         profileName: String,
@@ -22,6 +100,8 @@ object SizeReport {
         optimizedStats: WasmModuleStats,
         topFunctionsLimit: Int = 12,
         topIrDeclarations: List<IrDeclarationSize> = emptyList(),
+        capabilityAudit: CapabilityAudit? = null,
+        hints: List<String> = emptyList(),
     ): String = buildString {
         appendLine("=== k2wasm report: $moduleName (profile=$profileName, target=$runtimeTargetName) ===")
         if (rawStats != null) {
@@ -104,6 +184,16 @@ object SizeReport {
                 appendLine(String.format(Locale.US, "    %10d IR  %s", decl.irBytes, decl.name))
             }
         }
+        if (capabilityAudit != null && (capabilityAudit.usedCapabilities.isNotEmpty() || capabilityAudit.declaredCapabilities.isNotEmpty())) {
+            val usedText = if (capabilityAudit.usedCapabilities.isEmpty()) "none" else capabilityAudit.usedCapabilities.joinToString()
+            appendLine("  Capabilities (used): $usedText")
+        }
+        if (hints.isNotEmpty()) {
+            appendLine("  Hints:")
+            for (hint in hints) {
+                appendLine("    - $hint")
+            }
+        }
     }
 
     fun formatJson(
@@ -112,21 +202,9 @@ object SizeReport {
         runtimeTargetName: String,
         rawStats: WasmModuleStats?,
         optimizedStats: WasmModuleStats,
+        capabilityAudit: CapabilityAudit? = null,
     ): String = buildString {
-        fun q(s: String): String = buildString {
-            append('"')
-            for (ch in s) {
-                when (ch) {
-                    '"' -> append("\\\"")
-                    '\\' -> append("\\\\")
-                    '\n' -> append("\\n")
-                    '\r' -> append("\\r")
-                    '\t' -> append("\\t")
-                    else -> append(ch)
-                }
-            }
-            append('"')
-        }
+        val q = MiniJson::quote
         appendLine("{")
         appendLine("  \"module\": ${q(moduleName)},")
         appendLine("  \"profile\": ${q(profileName)},")
@@ -143,6 +221,9 @@ object SizeReport {
         appendLine("  \"importedFunctions\": ${optimizedStats.importedFunctionCount},")
         appendLine("  \"tags\": ${optimizedStats.tagCount},")
         appendLine("  \"features\": [${optimizedStats.detectedFeatures().sorted().joinToString { q(it) }}],")
+        if (capabilityAudit != null) {
+            appendLine("  \"capabilities\": [${capabilityAudit.usedCapabilities.sorted().joinToString { q(it) }}],")
+        }
         appendLine("  \"sections\": [")
         optimizedStats.sections.forEachIndexed { i, sec ->
             val comma = if (i == optimizedStats.sections.lastIndex) "" else ","
@@ -162,6 +243,95 @@ object SizeReport {
         }
         appendLine("  ]")
         appendLine("}")
+    }
+
+    @Suppress("UNCHECKED_CAST")
+    fun parseReportJson(text: String): ReportSnapshot {
+        val root = MiniJson.parseObject(text)
+        val sections = LinkedHashMap<String, Int>()
+        for (entry in (root["sections"] as? List<Any?>).orEmpty()) {
+            val obj = entry as? Map<String, Any?> ?: continue
+            val name = obj["name"]?.toString() ?: continue
+            val total = (obj["totalBytes"] as? Number)?.toInt() ?: 0
+            sections[name] = total
+        }
+        val imports = (root["imports"] as? List<Any?>).orEmpty().mapNotNullTo(sortedSetOf()) { entry ->
+            val obj = entry as? Map<String, Any?> ?: return@mapNotNullTo null
+            val mod = obj["module"]?.toString() ?: return@mapNotNullTo null
+            val name = obj["name"]?.toString() ?: return@mapNotNullTo null
+            "$mod.$name"
+        }
+        val exports = (root["exports"] as? List<Any?>).orEmpty().mapNotNullTo(sortedSetOf()) { entry ->
+            val obj = entry as? Map<String, Any?> ?: return@mapNotNullTo null
+            obj["name"]?.toString()
+        }
+        return ReportSnapshot(
+            moduleName = root["module"]?.toString().orEmpty(),
+            profileName = root["profile"]?.toString().orEmpty(),
+            runtimeTargetName = root["runtimeTarget"]?.toString().orEmpty(),
+            rawBytes = (root["rawBytes"] as? Number)?.toInt() ?: 0,
+            deflateBytes = (root["deflateBytes"] as? Number)?.toInt() ?: 0,
+            gzipBytes = (root["gzipBytes"] as? Number)?.toInt() ?: 0,
+            sha256 = root["sha256"]?.toString().orEmpty(),
+            definedFunctions = (root["definedFunctions"] as? Number)?.toInt() ?: 0,
+            importedFunctions = (root["importedFunctions"] as? Number)?.toInt() ?: 0,
+            tags = (root["tags"] as? Number)?.toInt() ?: 0,
+            features = (root["features"] as? List<Any?>).orEmpty().mapTo(sortedSetOf()) { it.toString() },
+            sectionBytes = sections,
+            imports = imports,
+            exports = exports,
+        )
+    }
+
+    fun diff(baseline: ReportSnapshot, current: ReportSnapshot): ReportDiff {
+        val allSections = (baseline.sectionBytes.keys + current.sectionBytes.keys).sorted()
+        val deltas = allSections.map { name ->
+            SectionDelta(
+                name = name,
+                beforeBytes = baseline.sectionBytes[name] ?: 0,
+                afterBytes = current.sectionBytes[name] ?: 0,
+            )
+        }.filter { it.deltaBytes != 0 }.sortedByDescending { kotlin.math.abs(it.deltaBytes) }
+
+        return ReportDiff(
+            baseline = baseline,
+            current = current,
+            rawDelta = current.rawBytes - baseline.rawBytes,
+            deflateDelta = current.deflateBytes - baseline.deflateBytes,
+            gzipDelta = current.gzipBytes - baseline.gzipBytes,
+            definedFunctionsDelta = current.definedFunctions - baseline.definedFunctions,
+            tagsDelta = current.tags - baseline.tags,
+            addedImports = (current.imports - baseline.imports).sorted(),
+            removedImports = (baseline.imports - current.imports).sorted(),
+            addedExports = (current.exports - baseline.exports).sorted(),
+            removedExports = (baseline.exports - current.exports).sorted(),
+            addedFeatures = (current.features - baseline.features).sorted(),
+            removedFeatures = (baseline.features - current.features).sorted(),
+            sectionDeltas = deltas,
+        )
+    }
+
+    fun formatDiffText(diff: ReportDiff): String = buildString {
+        fun fmtSigned(delta: Int): String = if (delta >= 0) "+$delta B" else "$delta B"
+        fun fmtPct(delta: Int, before: Int): String = if (before <= 0) "n/a" else String.format(Locale.US, "%+.2f%%", delta * 100.0 / before)
+
+        appendLine("=== k2wasm diff: ${diff.current.moduleName} (${diff.baseline.profileName} -> ${diff.current.profileName}) ===")
+        appendLine("  Raw:       ${formatBytes(diff.baseline.rawBytes)} -> ${formatBytes(diff.current.rawBytes)} (${fmtSigned(diff.rawDelta)}, ${fmtPct(diff.rawDelta, diff.baseline.rawBytes)})")
+        appendLine("  DEFLATE:   ${formatBytes(diff.baseline.deflateBytes)} -> ${formatBytes(diff.current.deflateBytes)} (${fmtSigned(diff.deflateDelta)}, ${fmtPct(diff.deflateDelta, diff.baseline.deflateBytes)})")
+        appendLine("  Functions: ${diff.baseline.definedFunctions} -> ${diff.current.definedFunctions} (${if (diff.definedFunctionsDelta >= 0) "+${diff.definedFunctionsDelta}" else "${diff.definedFunctionsDelta}"})")
+        appendLine("  Tags:      ${diff.baseline.tags} -> ${diff.current.tags} (${if (diff.tagsDelta >= 0) "+${diff.tagsDelta}" else "${diff.tagsDelta}"})")
+        if (diff.sectionDeltas.isNotEmpty()) {
+            appendLine("  Section deltas:")
+            for (sec in diff.sectionDeltas) {
+                appendLine(String.format(Locale.US, "    %-28s %8d B -> %8d B  (%s)", sec.name, sec.beforeBytes, sec.afterBytes, fmtSigned(sec.deltaBytes)))
+            }
+        }
+        if (diff.addedImports.isNotEmpty()) appendLine("  + Imports:  ${diff.addedImports.joinToString()}")
+        if (diff.removedImports.isNotEmpty()) appendLine("  - Imports:  ${diff.removedImports.joinToString()}")
+        if (diff.addedExports.isNotEmpty()) appendLine("  + Exports:  ${diff.addedExports.joinToString()}")
+        if (diff.removedExports.isNotEmpty()) appendLine("  - Exports:  ${diff.removedExports.joinToString()}")
+        if (diff.addedFeatures.isNotEmpty()) appendLine("  + Features: ${diff.addedFeatures.joinToString()}")
+        if (diff.removedFeatures.isNotEmpty()) appendLine("  - Features: ${diff.removedFeatures.joinToString()}")
     }
 
     fun parseIrDeclarationSizes(file: File, limit: Int = 15): List<IrDeclarationSize> {

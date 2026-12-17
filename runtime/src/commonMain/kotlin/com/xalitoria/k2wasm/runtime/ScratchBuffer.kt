@@ -135,17 +135,25 @@ public class ScratchCursor(
         return value
     }
 
+    public fun readUByte(): Int = readByte().toInt() and 0xFF
+
+    public fun readBoolean(): Boolean = readByte().toInt() != 0
+
     public fun readShortLe(): Short {
         val value = buffer.getShortLe(position)
         position += 2
         return value
     }
 
+    public fun readUShortLe(): Int = readShortLe().toInt() and 0xFFFF
+
     public fun readIntLe(): Int {
         val value = buffer.getIntLe(position)
         position += 4
         return value
     }
+
+    public fun readUIntLe(): Long = readIntLe().toLong() and 0xFFFF_FFFFL
 
     public fun readLongLe(): Long {
         val value = buffer.getLongLe(position)
@@ -165,9 +173,43 @@ public class ScratchCursor(
         return value
     }
 
+    public fun readBytes(
+        destination: ByteArray,
+        destinationOffset: Int = 0,
+        length: Int = destination.size - destinationOffset,
+    ) {
+        checkBounds(length >= 0 && length <= remaining)
+        buffer.readBytes(position, destination, destinationOffset, length)
+        position += length
+    }
+
+    public fun readUtf8(byteLength: Int): String {
+        checkBounds(byteLength >= 0 && byteLength <= remaining)
+        val value = buffer.readUtf8(position, byteLength)
+        position += byteLength
+        return value
+    }
+
+    /** Reads a standard 1–5 byte LEB128 32-bit VarInt (used by WebAssembly, Protobuf, and network protocols). */
+    public fun readVarInt(): Int {
+        var result = 0
+        var shift = 0
+        while (true) {
+            if (shift >= 35) throw IllegalArgumentException()
+            val byte = readUByte()
+            result = result or ((byte and 0x7F) shl shift)
+            if ((byte and 0x80) == 0) return result
+            shift += 7
+        }
+    }
+
     public fun writeByte(value: Byte) {
         buffer.putByte(position, value)
         position += 1
+    }
+
+    public fun writeBoolean(value: Boolean) {
+        writeByte(if (value) 1 else 0)
     }
 
     public fun writeShortLe(value: Short) {
@@ -195,11 +237,57 @@ public class ScratchCursor(
         position += 8
     }
 
+    public fun writeBytes(
+        source: ByteArray,
+        sourceOffset: Int = 0,
+        length: Int = source.size - sourceOffset,
+    ) {
+        checkBounds(length >= 0 && length <= remaining)
+        buffer.writeBytes(position, source, sourceOffset, length)
+        position += length
+    }
+
     public fun writeUtf8(value: CharSequence): Int {
-        val written = buffer.writeUtf8(position, value)
+        val written = Utf8ScratchCodec.encodeInto(value, position, remaining) { targetOffset, byte ->
+            buffer.putByte(targetOffset, byte)
+        }
         position += written
         return written
     }
+
+    /** Writes a standard 1–5 byte LEB128 32-bit VarInt and returns the number of bytes written. */
+    public fun writeVarInt(value: Int): Int {
+        var remainingBits = value
+        var written = 0
+        do {
+            var byte = remainingBits and 0x7F
+            remainingBits = remainingBits ushr 7
+            if (remainingBits != 0) byte = byte or 0x80
+            writeByte(byte.toByte())
+            written++
+        } while (remainingBits != 0)
+        return written
+    }
+}
+
+/**
+ * Validates that `[offset, offset + length)` fits inside this [ScratchBuffer] and returns the
+ * linear-memory start address of that slice (safer than [ScratchBuffer.addressAt] when passing
+ * `(ptr, len)` pairs to host imports).
+ */
+public fun ScratchBuffer.sliceAddress(offset: Int, length: Int): Int {
+    checkSlice(capacityBytes, offset, length)
+    return addressAt(offset)
+}
+
+/** Creates a [ScratchCursor] bounded to `[startOffset, limitOffset)` and passes it to [block]. */
+public inline fun <R> ScratchBuffer.withCursor(
+    startOffset: Int = 0,
+    limitOffset: Int = capacityBytes,
+    block: (ScratchCursor) -> R,
+): R {
+    checkBounds(startOffset >= 0 && limitOffset >= startOffset && limitOffset <= capacityBytes)
+    return block(ScratchCursor(this, startOffset, limitOffset))
 }
 
 @PublishedApi

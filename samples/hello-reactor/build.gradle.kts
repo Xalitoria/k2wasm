@@ -1,6 +1,3 @@
-import com.xalitoria.k2wasm.core.OptimizationProfile
-import com.xalitoria.k2wasm.core.WasmRuntimeTarget
-
 plugins {
     id("com.xalitoria.k2wasm")
 }
@@ -9,10 +6,9 @@ version = "0.1.0"
 
 k2wasm {
     moduleName = "hello-reactor"
-    profile = OptimizationProfile.TINY
-    runtimeTarget = WasmRuntimeTarget.CHASM
-    addRuntimeDependency = true
-    convertStartToInitialize = true
+    profile("tiny")
+    runtimeTarget("chasm")
+    strictReactor()
     dropExports.add("memory")
 
     ir {
@@ -22,10 +18,9 @@ k2wasm {
 
     contract {
         allowImports("env", "host_version", "log_i32")
+        requireDocumentedCapabilities = true
         requireExport("on_enable", signature = "() -> i32")
         requireExport("add_values", signature = "(i32, i32) -> i32")
-        forbidStartSection = true
-        forbidCustomSections = true
     }
 
     verify {

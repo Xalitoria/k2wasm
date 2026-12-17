@@ -1,9 +1,11 @@
 package com.xalitoria.k2wasm.gradle
 
+import com.xalitoria.k2wasm.core.MockMemoryWrite
 import com.xalitoria.k2wasm.core.OptimizationProfile
 import com.xalitoria.k2wasm.core.WasmContract
 import com.xalitoria.k2wasm.core.WasmEntityKind
 import com.xalitoria.k2wasm.core.WasmRuntimeTarget
+import com.xalitoria.k2wasm.core.WasmValue
 import org.gradle.api.Action
 import org.gradle.api.Project
 import org.gradle.api.file.DirectoryProperty
@@ -33,6 +35,9 @@ abstract class K2WasmExtension @Inject constructor(
     objects: ObjectFactory,
     project: Project,
 ) {
+    private val projectDir = project.layout.projectDirectory
+    internal var onEnableJvmTests: (() -> Unit)? = null
+
     /** Output base name for the compiled `.wasm` artifact (defaults to `project.name`). */
     val moduleName: Property<String> = objects.property(String::class.java).convention(project.name)
 
@@ -75,6 +80,47 @@ abstract class K2WasmExtension @Inject constructor(
 
     /** Whether to hook `k2wasmVerify` into Gradle's standard `check` lifecycle task (default `true`). */
     val wireIntoCheck: Property<Boolean> = objects.property(Boolean::class.java).convention(true)
+
+    /** Automatically opts `wasmWasiMain` (and `wasmWasiTest`) into `kotlin.wasm.ExperimentalWasmInterop` (default `true`). */
+    val autoOptInWasmInterop: Property<Boolean> = objects.property(Boolean::class.java).convention(true)
+
+    /** Registers a `jvm()` target with JUnit 5 for fast `commonTest` unit tests (if not already present). */
+    fun enableJvmTests() {
+        onEnableJvmTests?.invoke()
+    }
+
+    /**
+     * When `true` alongside [convertStartToInitialize], emits a minimal empty `_initialize() -> ()`
+     * export if the module has no `start` section (for example, after pruning a dead string-table
+     * loader). Useful for strict WASI reactor hosts that invoke `_initialize()` unconditionally.
+     */
+    val ensureReactorInitialize: Property<Boolean> = objects.property(Boolean::class.java).convention(false)
+
+    /**
+     * Keeps Kotlin function names during linking and passes `--symbolmap` to Binaryen so
+     * `k2wasmReport` displays readable Kotlin names for the largest optimized functions while still
+     * stripping the `name` custom section from the final `.wasm`. Overridable via `-Pk2wasm.symbolMap=true`.
+     */
+    val emitSymbolMap: Property<Boolean> = objects.property(Boolean::class.java)
+        .convention(
+            project.providers.gradleProperty("k2wasm.symbolMap")
+                .map { it.equals("true", ignoreCase = true) || it == "1" }
+                .orElse(false),
+        )
+
+    /** Baseline JSON report file used by `k2wasmSaveBaseline` and `k2wasmDiff` (overridable via `-Pk2wasm.baseline=...`). */
+    val baselineReportFile: RegularFileProperty = objects.fileProperty()
+        .convention(
+            project.providers.gradleProperty("k2wasm.baseline")
+                .map { path -> projectDir.file(path) }
+                .orElse(projectDir.file("k2wasm-baseline.json")),
+        )
+
+    /** Optional maximum raw `.wasm` byte growth allowed by `k2wasmDiff` before failing the task. */
+    val maxRawRegressionBytes: Property<Long> = objects.property(Long::class.java)
+
+    /** Optional maximum DEFLATE `.wasm` byte growth allowed by `k2wasmDiff` before failing the task. */
+    val maxCompressedRegressionBytes: Property<Long> = objects.property(Long::class.java)
 
     /** Whether to ask Kotlin/Wasm to dump IR declaration sizes for `k2wasmReport` (default `false` to keep normal builds fast). */
     val dumpIrSizes: Property<Boolean> = objects.property(Boolean::class.java).convention(false)
@@ -127,6 +173,40 @@ abstract class K2WasmExtension @Inject constructor(
     @get:Nested
     val bundle: BundleExtension = objects.newInstance(BundleExtension::class.java, project.layout)
 
+    /** Sets [profile] by name without requiring an enum import (e.g. `"debug"`, `"balanced"`, `"fast"`, `"tiny"`, `"ultra-tiny"`). */
+    fun profile(name: String) {
+        profile.set(OptimizationProfile.parse(name))
+    }
+
+    /** Sets [runtimeTarget] by name without requiring an enum import (e.g. `"chasm"`, `"wasmtime"`, `"wasm3"`, `"conservative-gc"`). */
+    fun runtimeTarget(name: String) {
+        runtimeTarget.set(WasmRuntimeTarget.parse(name))
+    }
+
+    /** Sets [binaryKind] by name (`"library"` / `"reactor"` or `"executable"` / `"command"`). */
+    fun binaryKind(name: String) {
+        val kind = when (name.trim().lowercase()) {
+            "library", "lib", "reactor" -> WasmBinaryKind.LIBRARY
+            "executable", "exe", "command", "cli" -> WasmBinaryKind.EXECUTABLE
+            else -> throw IllegalArgumentException("Unknown binaryKind '$name' (expected: library | executable)")
+        }
+        binaryKind.set(kind)
+    }
+
+    /**
+     * Convenience preset for strict WASI reactor hosts: selects [WasmBinaryKind.LIBRARY], converts
+     * `start` sections into `_initialize`, and forbids `start` and unstripped custom sections.
+     * Pass [requireInitialize] = `true` to also guarantee an `_initialize() -> ()` export exists.
+     */
+    fun strictReactor(requireInitialize: Boolean = false) {
+        binaryKind.set(WasmBinaryKind.LIBRARY)
+        convertStartToInitialize.set(true)
+        ensureReactorInitialize.set(requireInitialize)
+        contract.forbidStartSection.set(true)
+        contract.forbidCustomSections.set(true)
+        contract.requireReactorInitialize.set(requireInitialize)
+    }
+
     fun ir(action: Action<IrOptionsExtension>) = action.execute(ir)
     fun contract(action: Action<ContractExtension>) = action.execute(contract)
     fun verify(action: Action<VerifyExtension>) = action.execute(verify)
@@ -135,6 +215,8 @@ abstract class K2WasmExtension @Inject constructor(
 
 abstract class IrOptionsExtension @Inject constructor(objects: ObjectFactory) {
     val enabled: Property<Boolean> = objects.property(Boolean::class.java).convention(true)
+    /** Whether to run IR checks/stripping on `wasmWasiTest` compilations as well (default `false`). */
+    val applyToTests: Property<Boolean> = objects.property(Boolean::class.java).convention(false)
     val stripPreconditionMessages: Property<Boolean> = objects.property(Boolean::class.java)
     val stripAssertions: Property<Boolean> = objects.property(Boolean::class.java)
     val noAllocMode: Property<String> = objects.property(String::class.java).convention("warn")
@@ -160,6 +242,14 @@ abstract class ContractExtension @Inject constructor(objects: ObjectFactory) {
     val requireReactorInitialize: Property<Boolean> = objects.property(Boolean::class.java).convention(false)
     val forbidStartSection: Property<Boolean> = objects.property(Boolean::class.java).convention(false)
     val forbidCustomSections: Property<Boolean> = objects.property(Boolean::class.java).convention(false)
+    /**
+     * When `false` (default), `DEBUG` profile verification automatically relaxes size budgets,
+     * `forbidCustomSections`, `maxInitFuel`, and un-DCE'd safe WASI imports while keeping required
+     * exports, `forbidStartSection`, and forbidden features enforced.
+     */
+    val strictInDebug: Property<Boolean> = objects.property(Boolean::class.java).convention(false)
+    /** When `true`, fails verification if any non-WASI import in the final `.wasm` lacks `@WasmCapability`. */
+    val requireDocumentedCapabilities: Property<Boolean> = objects.property(Boolean::class.java).convention(false)
     val allowedCustomSections: SetProperty<String> = objects.setProperty(String::class.java).convention(emptySet())
     val forbiddenFeatures: SetProperty<String> = objects.setProperty(String::class.java).convention(emptySet())
     val maxRawBytes: Property<Long> = objects.property(Long::class.java)
@@ -198,6 +288,8 @@ data class SmokeCallConfig(
     val expectedI32: Int? = null,
     val expectTrap: Boolean = false,
     val maxFuel: Long? = null,
+    val wasmArgs: List<WasmValue>? = null,
+    val expectedValue: WasmValue? = null,
 ) : Serializable
 
 abstract class VerifyExtension @Inject constructor(objects: ObjectFactory) {
@@ -206,10 +298,18 @@ abstract class VerifyExtension @Inject constructor(objects: ObjectFactory) {
     val instantiateModule: Property<Boolean> = objects.property(Boolean::class.java).convention(true)
     val invokeInitialize: Property<Boolean> = objects.property(Boolean::class.java).convention(true)
     val autoStubHostImports: Property<Boolean> = objects.property(Boolean::class.java).convention(true)
+    /** Automatically applies `@WasmFuelBudget` annotations to matching smoke calls without an explicit `maxFuel` (default `true`). */
+    val enforceFuelBudgets: Property<Boolean> = objects.property(Boolean::class.java).convention(true)
     val fuelBudgetPerCall: Property<Long> = objects.property(Long::class.java).convention(10_000_000L)
     val mockI32Returns: MapProperty<String, Int> = objects.mapProperty(String::class.java, Int::class.javaObjectType).convention(emptyMap())
     val mockI64Returns: MapProperty<String, Long> = objects.mapProperty(String::class.java, Long::class.javaObjectType).convention(emptyMap())
+    val mockMemoryWrites: ListProperty<MockMemoryWrite> = objects.listProperty(MockMemoryWrite::class.java).convention(emptyList())
     val smokeCalls: ListProperty<SmokeCallConfig> = objects.listProperty(SmokeCallConfig::class.java).convention(emptyList())
+
+    fun i32(value: Int): WasmValue = WasmValue.I32(value)
+    fun i64(value: Long): WasmValue = WasmValue.I64(value)
+    fun f32(value: Float): WasmValue = WasmValue.F32(value)
+    fun f64(value: Double): WasmValue = WasmValue.F64(value)
 
     fun mockI32(qualifiedImportName: String, returnValue: Int) {
         mockI32Returns.put(qualifiedImportName, returnValue)
@@ -217,6 +317,37 @@ abstract class VerifyExtension @Inject constructor(objects: ObjectFactory) {
 
     fun mockI64(qualifiedImportName: String, returnValue: Long) {
         mockI64Returns.put(qualifiedImportName, returnValue)
+    }
+
+    /**
+     * Stubs a host import to write [bytes] into guest linear memory at parameter [ptrParamIndex]
+     * (clamped by [capParamIndex] when non-null). Call multiple times for the same import name to
+     * enqueue sequential payloads (the last entry repeats for subsequent calls).
+     */
+    fun mockBytes(
+        qualifiedImportName: String,
+        bytes: ByteArray,
+        ptrParamIndex: Int = 0,
+        capParamIndex: Int? = 1,
+        returnI32: Int? = null,
+    ) {
+        mockMemoryWrites.add(MockMemoryWrite(qualifiedImportName, bytes.copyOf(), ptrParamIndex, capParamIndex, returnI32))
+    }
+
+    /** Hex-string convenience overload for [mockBytes] (whitespace and underscores ignored). */
+    fun mockBytesHex(
+        qualifiedImportName: String,
+        hex: String,
+        ptrParamIndex: Int = 0,
+        capParamIndex: Int? = 1,
+        returnI32: Int? = null,
+    ) {
+        val cleaned = hex.filterNot { it.isWhitespace() || it == '_' }
+        require(cleaned.length % 2 == 0) { "Hex payload for '$qualifiedImportName' must have an even number of digits." }
+        val bytes = ByteArray(cleaned.length / 2) { idx ->
+            cleaned.substring(idx * 2, idx * 2 + 2).toInt(16).toByte()
+        }
+        mockBytes(qualifiedImportName, bytes, ptrParamIndex, capParamIndex, returnI32)
     }
 
     fun smokeCall(
@@ -227,6 +358,25 @@ abstract class VerifyExtension @Inject constructor(objects: ObjectFactory) {
         maxFuel: Long? = null,
     ) {
         smokeCalls.add(SmokeCallConfig(exportName, args, expectedI32, expectTrap, maxFuel))
+    }
+
+    /** Typed smoke call accepting [i32], [i64], [f32], and [f64] arguments and expected returns. */
+    fun smokeCallTyped(
+        exportName: String,
+        args: List<WasmValue> = emptyList(),
+        expected: WasmValue? = null,
+        expectTrap: Boolean = false,
+        maxFuel: Long? = null,
+    ) {
+        smokeCalls.add(
+            SmokeCallConfig(
+                exportName = exportName,
+                expectTrap = expectTrap,
+                maxFuel = maxFuel,
+                wasmArgs = args,
+                expectedValue = expected,
+            ),
+        )
     }
 }
 
@@ -241,6 +391,10 @@ abstract class BundleExtension @Inject constructor(objects: ObjectFactory, priva
     val entryName: Property<String> = objects.property(String::class.java)
     val compressionLevel: Property<Int> = objects.property(Int::class.java).convention(9)
     val emitSha256: Property<Boolean> = objects.property(Boolean::class.java).convention(true)
+    /** When `true`, includes the generated deterministic `<module>-abi.json` descriptor inside the bundle. */
+    val includeAbiDescriptor: Property<Boolean> = objects.property(Boolean::class.java).convention(false)
+    /** Archive entry path for the bundled ABI descriptor when [includeAbiDescriptor] is `true` (default `"abi.json"`). */
+    val abiDescriptorEntryName: Property<String> = objects.property(String::class.java).convention("abi.json")
     val forbiddenArchivePrefixes: SetProperty<String> = objects.setProperty(String::class.java).convention(emptySet())
     internal val sources: ListProperty<BundleSourceEntry> = objects.listProperty(BundleSourceEntry::class.java).convention(emptyList())
 

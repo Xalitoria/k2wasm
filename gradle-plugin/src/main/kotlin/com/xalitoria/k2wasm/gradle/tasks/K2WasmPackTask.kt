@@ -13,6 +13,7 @@ import org.gradle.api.tasks.CacheableTask
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputFile
 import org.gradle.api.tasks.InputFiles
+import org.gradle.api.tasks.Optional
 import org.gradle.api.tasks.OutputFile
 import org.gradle.api.tasks.PathSensitive
 import org.gradle.api.tasks.PathSensitivity
@@ -39,6 +40,17 @@ abstract class K2WasmPackTask : DefaultTask() {
     abstract val emitSha256: Property<Boolean>
 
     @get:Input
+    abstract val includeAbiDescriptor: Property<Boolean>
+
+    @get:Input
+    abstract val abiDescriptorEntryName: Property<String>
+
+    @get:InputFile
+    @get:Optional
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val abiDescriptorFile: RegularFileProperty
+
+    @get:Input
     abstract val forbiddenArchivePrefixes: SetProperty<String>
 
     @get:Input
@@ -57,8 +69,22 @@ abstract class K2WasmPackTask : DefaultTask() {
     @TaskAction
     fun pack() {
         val entries = LinkedHashMap<String, ByteArray>()
+        fun putUnique(path: String, data: ByteArray, origin: String) {
+            val normalized = path.replace('\\', '/').trim('/')
+            if (normalized in entries) {
+                throw GradleException("k2wasm bundle contains duplicate archive entry '$normalized' (from $origin).")
+            }
+            entries[normalized] = data
+        }
+
         val wasmEntryPath = entryName.get().trim('/')
-        entries[wasmEntryPath] = wasmFile.get().asFile.readBytes()
+        putUnique(wasmEntryPath, wasmFile.get().asFile.readBytes(), wasmFile.get().asFile.name)
+
+        if (includeAbiDescriptor.get()) {
+            val abiFile = abiDescriptorFile.orNull?.asFile
+                ?: throw GradleException("k2wasm bundle includeAbiDescriptor is enabled, but no ABI descriptor file was provided.")
+            putUnique(abiDescriptorEntryName.get(), abiFile.readBytes(), abiFile.name)
+        }
 
         for (source in sources.get()) {
             val file = File(source.sourcePath)
@@ -67,7 +93,7 @@ abstract class K2WasmPackTask : DefaultTask() {
             }
             if (file.isFile) {
                 val path = if (source.archivePrefix.isEmpty()) file.name else "${source.archivePrefix}/${file.name}"
-                entries[path] = file.readBytes()
+                putUnique(path, file.readBytes(), file.absolutePath)
             } else if (file.isDirectory) {
                 val prefix = source.archivePrefix.ifEmpty { file.name }
                 file.walkTopDown()
@@ -76,7 +102,7 @@ abstract class K2WasmPackTask : DefaultTask() {
                     .forEach { child ->
                         val rel = child.relativeTo(file).invariantSeparatorsPath
                         val path = if (prefix.isEmpty()) rel else "$prefix/$rel"
-                        entries[path] = child.readBytes()
+                        putUnique(path, child.readBytes(), child.absolutePath)
                     }
             }
         }

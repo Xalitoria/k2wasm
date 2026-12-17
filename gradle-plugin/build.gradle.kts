@@ -61,6 +61,8 @@ gradlePlugin {
     }
 }
 
+val k2wasmRootDirPath = rootProject.projectDir.absolutePath
 tasks.test {
     useJUnitPlatform()
+    systemProperty("k2wasm.rootDir", k2wasmRootDirPath)
 }

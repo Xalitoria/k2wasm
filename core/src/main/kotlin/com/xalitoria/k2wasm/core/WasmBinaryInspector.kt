@@ -11,6 +11,7 @@ import io.github.charlietap.chasm.type.NumberType
 import io.github.charlietap.chasm.type.SharedStatus
 import io.github.charlietap.chasm.type.ValueType
 import java.io.ByteArrayOutputStream
+import java.io.File
 import java.security.MessageDigest
 import java.util.zip.Deflater
 import java.util.zip.GZIPOutputStream
@@ -108,7 +109,20 @@ data class WasmModuleStats(
 object WasmBinaryInspector {
     private val WASM_MAGIC: ByteArray = byteArrayOf(0x00, 0x61, 0x73, 0x6D)
 
-    fun inspect(wasmBytes: ByteArray): WasmModuleStats {
+    fun parseSymbolMap(file: File): Map<Int, String> {
+        if (!file.isFile) return emptyMap()
+        val result = LinkedHashMap<Int, String>()
+        file.forEachLine { line ->
+            val colon = line.indexOf(':')
+            if (colon <= 0 || colon >= line.lastIndex) return@forEachLine
+            val index = line.substring(0, colon).trim().toIntOrNull() ?: return@forEachLine
+            val name = line.substring(colon + 1).trim()
+            if (name.isNotEmpty()) result[index] = name
+        }
+        return result
+    }
+
+    fun inspect(wasmBytes: ByteArray, symbolMap: Map<Int, String> = emptyMap()): WasmModuleStats {
         require(wasmBytes.size >= 8) { "Wasm binary too short (${wasmBytes.size} bytes)" }
         for (i in 0 until 4) {
             require(wasmBytes[i] == WASM_MAGIC[i]) { "Invalid Wasm magic header (expected \\0asm)" }
@@ -122,6 +136,7 @@ object WasmBinaryInspector {
         val sections = mutableListOf<WasmSectionInfo>()
         val customSections = mutableListOf<WasmSectionInfo>()
         val functionNames = mutableMapOf<Int, String>()
+        val exportedFuncNames = mutableMapOf<Int, String>()
         val targetFeatures = mutableListOf<WasmTargetFeature>()
         var importedFunctionCount = 0
         var definedFunctionCount = 0
@@ -182,6 +197,7 @@ object WasmBinaryInspector {
                     }
                     3 -> definedFunctionCount = reader.readUleb32()
                     5 -> parseMemorySection(wasmBytes, payloadStart, payloadEnd, rawMemories)
+                    7 -> parseExportedFuncNames(wasmBytes, payloadStart, payloadEnd, exportedFuncNames)
                     8 -> hasStartSection = true
                     10 -> parseCodeSectionSizes(wasmBytes, payloadStart, payloadEnd, rawBodySizes)
                     11 -> dataSegmentCount = reader.readUleb32()
@@ -203,9 +219,12 @@ object WasmBinaryInspector {
 
         val functionSizes = rawBodySizes.mapIndexed { localIndex, bodyBytes ->
             val funcIndex = importedFunctionCount + localIndex
+            val resolvedName = functionNames[funcIndex]
+                ?: symbolMap[funcIndex]?.takeUnless { it.all(Char::isDigit) }
+                ?: exportedFuncNames[funcIndex]?.let { "export:$it" }
             WasmFunctionSize(
                 functionIndex = funcIndex,
-                name = functionNames[funcIndex],
+                name = resolvedName,
                 bodyBytes = bodyBytes,
             )
         }
@@ -453,6 +472,22 @@ object WasmBinaryInspector {
             }
         } catch (_: RuntimeException) {
             // Non-fatal.
+        }
+    }
+
+    private fun parseExportedFuncNames(bytes: ByteArray, start: Int, end: Int, out: MutableMap<Int, String>) {
+        val reader = ByteReader(bytes, start)
+        try {
+            val count = reader.readUleb32()
+            repeat(count) {
+                if (reader.position >= end) return@repeat
+                val name = reader.readUtf8Name(end)
+                val kind = reader.readU8()
+                val index = reader.readUleb32()
+                if (kind == 0x00) out.putIfAbsent(index, name)
+            }
+        } catch (_: RuntimeException) {
+            // Non-fatal; Chasm decodes exports separately.
         }
     }
 

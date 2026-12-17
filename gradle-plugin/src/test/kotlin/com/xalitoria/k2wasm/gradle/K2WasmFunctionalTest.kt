@@ -1,0 +1,275 @@
+package com.xalitoria.k2wasm.gradle
+
+import org.gradle.testkit.runner.GradleRunner
+import org.gradle.testkit.runner.TaskOutcome
+import org.junit.jupiter.api.BeforeAll
+import org.junit.jupiter.api.TestInstance
+import org.junit.jupiter.api.io.TempDir
+import java.io.File
+import java.util.zip.ZipFile
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+class K2WasmFunctionalTest {
+    private lateinit var workspaceDir: File
+
+    private val k2wasmRoot: String by lazy {
+        System.getProperty("k2wasm.rootDir")
+            ?: File("..").canonicalPath
+    }
+
+    @BeforeAll
+    fun setUpWorkspace(@TempDir tempDir: File) {
+        workspaceDir = tempDir
+        val escapedRoot = k2wasmRoot.replace("\\", "\\\\")
+        File(workspaceDir, "settings.gradle.kts").writeText(
+            """
+            pluginManagement {
+                includeBuild("$escapedRoot")
+                repositories {
+                    gradlePluginPortal()
+                    mavenCentral()
+                }
+            }
+            includeBuild("$escapedRoot")
+            dependencyResolutionManagement {
+                repositories {
+                    mavenCentral()
+                }
+            }
+            rootProject.name = "k2wasm-functional"
+            include(
+                ":ok-reactor",
+                ":bad-noalloc",
+                ":bad-forbid-api",
+                ":bad-dup-export",
+                ":bad-contract",
+                ":bad-dup-bundle",
+            )
+            """.trimIndent() + "\n",
+        )
+        File(workspaceDir, "gradle.properties").writeText(
+            """
+            kotlin.code.style=official
+            kotlin.mpp.stability.nowarn=true
+            org.gradle.parallel=true
+            """.trimIndent() + "\n",
+        )
+
+        // 1. Clean reactor verifying zero-import DSL, auto opt-in, @WasmCapability, @WasmFuelBudget,
+        //    strictReactor(requireInitialize = true), abi.json bundling, and baseline save/diff.
+        writeModule(
+            name = "ok-reactor",
+            buildKts = """
+                plugins { id("com.xalitoria.k2wasm") }
+                version = "1.0.0"
+                k2wasm {
+                    profile("tiny")
+                    runtimeTarget("chasm")
+                    strictReactor(requireInitialize = true)
+                    dropExports.add("memory")
+                    ir { noAllocMode = "error" }
+                    contract {
+                        allowImports("env", "seed")
+                        requireDocumentedCapabilities = true
+                        requireExport("compute", signature = "(i32) -> i32")
+                        maxRawBytes = 512
+                    }
+                    verify {
+                        mockI32("env.seed", 40)
+                        smokeCall("compute", args = listOf(2), expectedI32 = 42)
+                    }
+                    bundle {
+                        enabled = true
+                        includeAbiDescriptor = true
+                        outputFile = layout.buildDirectory.file("dist/ok.zip")
+                    }
+                }
+            """.trimIndent(),
+            sourceKt = """
+                package ok
+                import com.xalitoria.k2wasm.runtime.WasmCapability
+                import com.xalitoria.k2wasm.runtime.WasmFuelBudget
+                import com.xalitoria.k2wasm.runtime.WasmNoAlloc
+                import kotlin.wasm.WasmExport
+                import kotlin.wasm.WasmImport
+
+                @WasmCapability("rng-seed")
+                @WasmImport("env", "seed")
+                external fun seed(): Int
+
+                @WasmNoAlloc
+                @WasmFuelBudget(10_000)
+                @WasmExport("compute")
+                fun compute(delta: Int): Int = seed() + delta
+            """.trimIndent(),
+        )
+
+        // 2. Negative: @WasmNoAlloc catches non-value-class allocation in error mode.
+        writeModule(
+            name = "bad-noalloc",
+            buildKts = """
+                plugins { id("com.xalitoria.k2wasm") }
+                k2wasm {
+                    profile("tiny")
+                    ir { noAllocMode = "error" }
+                }
+            """.trimIndent(),
+            sourceKt = """
+                package bad
+                import com.xalitoria.k2wasm.runtime.WasmNoAlloc
+                import kotlin.wasm.WasmExport
+
+                class Box(val v: Int)
+
+                @WasmNoAlloc
+                @WasmExport("alloc")
+                fun alloc(x: Int): Int = Box(x).v
+            """.trimIndent(),
+        )
+
+        // 3. Negative: forbidApi blocks configured API prefix.
+        writeModule(
+            name = "bad-forbid-api",
+            buildKts = """
+                plugins { id("com.xalitoria.k2wasm") }
+                k2wasm {
+                    profile("tiny")
+                    ir { forbidApi("kotlin.io.println") }
+                }
+            """.trimIndent(),
+            sourceKt = """
+                package bad
+                import kotlin.wasm.WasmExport
+
+                @WasmExport("noisy")
+                fun noisy(): Int {
+                    println(1)
+                    return 0
+                }
+            """.trimIndent(),
+        )
+
+        // 4. Negative: duplicate @WasmExport name caught at compile time.
+        writeModule(
+            name = "bad-dup-export",
+            buildKts = """
+                plugins { id("com.xalitoria.k2wasm") }
+                k2wasm { profile("tiny") }
+            """.trimIndent(),
+            sourceKt = """
+                package bad
+                import kotlin.wasm.WasmExport
+
+                @WasmExport("same")
+                fun first(): Int = 1
+
+                @WasmExport("same")
+                fun second(): Int = 2
+            """.trimIndent(),
+        )
+
+        // 5. Negative: contract violation (missing export + raw size cap).
+        writeModule(
+            name = "bad-contract",
+            buildKts = """
+                plugins { id("com.xalitoria.k2wasm") }
+                k2wasm {
+                    profile("tiny")
+                    strictReactor()
+                    dropExports.add("memory")
+                    contract {
+                        requireExport("does_not_exist", signature = "() -> i32")
+                        maxRawBytes = 16
+                    }
+                }
+            """.trimIndent(),
+            sourceKt = """
+                package bad
+                import kotlin.wasm.WasmExport
+
+                @WasmExport("ok")
+                fun ok(): Int = 1
+            """.trimIndent(),
+        )
+
+        // 6. Negative: duplicate archive entry in bundle fails pack task.
+        writeModule(
+            name = "bad-dup-bundle",
+            buildKts = """
+                plugins { id("com.xalitoria.k2wasm") }
+                k2wasm {
+                    profile("tiny")
+                    strictReactor()
+                    bundle {
+                        enabled = true
+                        entryName = "dup.wasm"
+                        include("dup.wasm")
+                    }
+                }
+            """.trimIndent(),
+            sourceKt = """
+                package bad
+                import kotlin.wasm.WasmExport
+
+                @WasmExport("ok")
+                fun ok(): Int = 1
+            """.trimIndent(),
+        )
+        File(workspaceDir, "bad-dup-bundle/dup.wasm").writeText("collision")
+    }
+
+    private fun writeModule(name: String, buildKts: String, sourceKt: String) {
+        val dir = File(workspaceDir, name)
+        dir.mkdirs()
+        File(dir, "build.gradle.kts").writeText(buildKts + "\n")
+        val src = File(dir, "src/wasmWasiMain/kotlin/Main.kt")
+        src.parentFile.mkdirs()
+        src.writeText(sourceKt + "\n")
+    }
+
+    private fun runner(vararg args: String): GradleRunner =
+        GradleRunner.create()
+            .withProjectDir(workspaceDir)
+            .withArguments(*args, "--console=plain", "--stacktrace")
+
+    @Test
+    fun `builds pure-MVP strict reactor, bundles abi json, and runs baseline diff`() {
+        val result = runner(":ok-reactor:k2wasmBuild", ":ok-reactor:k2wasmSaveBaseline", ":ok-reactor:k2wasmDiff").build()
+        assertEquals(TaskOutcome.SUCCESS, result.task(":ok-reactor:k2wasmVerify")?.outcome)
+        assertTrue(result.output.contains("Features:  mvp"), "Expected pure MVP features:\n${result.output}")
+        assertTrue(result.output.contains("Capabilities (used): rng-seed"), "Expected capability summary:\n${result.output}")
+        assertTrue(result.output.contains("k2wasm diff: ok-reactor"), "Expected diff output:\n${result.output}")
+
+        val zip = File(workspaceDir, "ok-reactor/build/dist/ok.zip")
+        assertTrue(zip.isFile)
+        ZipFile(zip).use { archive ->
+            val names = archive.entries().toList().map { it.name }.toSet()
+            assertEquals(setOf("ok-reactor.wasm", "abi.json"), names)
+            val abi = archive.getInputStream(archive.getEntry("abi.json")).bufferedReader().readText()
+            assertTrue(abi.contains("\"rng-seed\""))
+            assertTrue(abi.contains("\"fuelBudget\": 10000"))
+        }
+    }
+
+    @Test
+    fun `fails cleanly on WasmNoAlloc, forbidApi, duplicate export, contract, and duplicate bundle entry`() {
+        val noAlloc = runner(":bad-noalloc:compileKotlinWasmWasi").buildAndFail()
+        assertTrue(noAlloc.output.contains("@WasmNoAlloc"), noAlloc.output)
+
+        val forbid = runner(":bad-forbid-api:compileKotlinWasmWasi").buildAndFail()
+        assertTrue(forbid.output.contains("Forbidden API call 'kotlin.io.println'"), forbid.output)
+
+        val dupExport = runner(":bad-dup-export:compileKotlinWasmWasi").buildAndFail()
+        assertTrue(dupExport.output.contains("Duplicate @WasmExport('same')"), dupExport.output)
+
+        val contract = runner(":bad-contract:k2wasmVerify").buildAndFail()
+        assertTrue(contract.output.contains("Missing required export 'does_not_exist'"), contract.output)
+        assertTrue(contract.output.contains("exceeds budget of 16 bytes"), contract.output)
+
+        val dupBundle = runner(":bad-dup-bundle:k2wasmPack").buildAndFail()
+        assertTrue(dupBundle.output.contains("duplicate archive entry 'dup.wasm'"), dupBundle.output)
+    }
+}

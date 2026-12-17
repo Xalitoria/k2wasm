@@ -4,9 +4,11 @@ import com.xalitoria.k2wasm.core.BinaryenPipeline
 import com.xalitoria.k2wasm.core.OptimizationProfile
 import com.xalitoria.k2wasm.core.ResolvedOptimizationSettings
 import com.xalitoria.k2wasm.core.WasmRuntimeTarget
+import com.xalitoria.k2wasm.gradle.tasks.K2WasmDiffTask
 import com.xalitoria.k2wasm.gradle.tasks.K2WasmOptimizeTask
 import com.xalitoria.k2wasm.gradle.tasks.K2WasmPackTask
 import com.xalitoria.k2wasm.gradle.tasks.K2WasmReportTask
+import com.xalitoria.k2wasm.gradle.tasks.K2WasmSaveBaselineTask
 import com.xalitoria.k2wasm.gradle.tasks.K2WasmVerifyTask
 import org.gradle.api.Project
 import org.gradle.api.provider.Provider
@@ -45,9 +47,24 @@ class K2WasmPlugin : KotlinCompilerPluginSupportPlugin {
             val wasmTarget = kmp.wasmWasi {
                 wasmtime()
             }
+            extension.onEnableJvmTests = {
+                if (kmp.targets.none { it.platformType == KotlinPlatformType.jvm }) {
+                    kmp.jvm {
+                        testRuns.named("test").configure { run ->
+                            run.executionTask.configure { it.useJUnitPlatform() }
+                        }
+                    }
+                }
+            }
 
             target.afterEvaluate {
                 val settings = resolveSettings(target, extension)
+
+                if (extension.autoOptInWasmInterop.get()) {
+                    kmp.sourceSets.matching { it.name == "wasmWasiMain" || it.name == "wasmWasiTest" }.configureEach { ss ->
+                        ss.languageSettings.optIn("kotlin.wasm.ExperimentalWasmInterop")
+                    }
+                }
 
                 if (extension.addRuntimeDependency.get()) {
                     kmp.sourceSets.named("commonMain").configure { sourceSet ->
@@ -87,13 +104,34 @@ class K2WasmPlugin : KotlinCompilerPluginSupportPlugin {
                         }
                     }
 
+                val useBinaryen = extension.runBinaryen.get() && settings.profile != OptimizationProfile.DEBUG
+                val emitSymbolMap = extension.emitSymbolMap.get() && useBinaryen
+                val symbolMapFile = target.layout.buildDirectory
+                    .file("k2wasm/${extension.moduleName.get()}.sym")
+                    .get()
+                    .asFile
+                val sourceMetadataFile = target.layout.buildDirectory
+                    .file("k2wasm/source-abi-metadata.json")
+                    .get()
+                    .asFile
+                val irEnabled = extension.ir.enabled.get()
+                val mainCompileTask = wasmTarget.compilations
+                    .getByName(KotlinCompilation.MAIN_COMPILATION_NAME)
+                    .compileTaskProvider
+                if (irEnabled) {
+                    mainCompileTask.configure { compileTask ->
+                        compileTask.outputs.file(sourceMetadataFile)
+                    }
+                }
+
                 val irSizesFile = target.layout.buildDirectory.file("k2wasm/ir-declaration-sizes.txt").get().asFile
                 val linkCompilerArgs = BinaryenPipeline.kotlinLinkCompilerArgs(
                     settings = settings,
                     declarationSizesDumpPath = if (extension.dumpIrSizes.get()) irSizesFile.absolutePath else null,
+                    keepDebugNamesForSymbolMap = emitSymbolMap,
                 )
 
-                // Apply compiler flags to both the target's main compilation and the link task.
+                // Apply compiler flags to the link task.
                 selectedBinary.linkTask.configure { linkTask ->
                     linkTask.compilerOptions.moduleName.set(extension.moduleName)
                     if (linkCompilerArgs.isNotEmpty()) {
@@ -104,11 +142,19 @@ class K2WasmPlugin : KotlinCompilerPluginSupportPlugin {
                     }
                 }
 
-                val useBinaryen = extension.runBinaryen.get() && settings.profile != OptimizationProfile.DEBUG
                 if (useBinaryen) {
-                    val wasmOptArgs = BinaryenPipeline.wasmOptArgs(settings)
+                    val baseArgs = BinaryenPipeline.wasmOptArgs(settings)
+                    val wasmOptArgs = if (emitSymbolMap) {
+                        baseArgs + "--symbolmap=${symbolMapFile.absolutePath}"
+                    } else {
+                        baseArgs
+                    }
                     selectedBinary.optimizeTask.configure { optimizeTask ->
                         optimizeTask.binaryenArguments.set(wasmOptArgs)
+                        if (emitSymbolMap) {
+                            optimizeTask.outputs.file(symbolMapFile)
+                            optimizeTask.doFirst { symbolMapFile.parentFile.mkdirs() }
+                        }
                     }
                 }
 
@@ -121,24 +167,33 @@ class K2WasmPlugin : KotlinCompilerPluginSupportPlugin {
                     if (useBinaryen) {
                         task.dependsOn(selectedBinary.optimizeTask)
                         task.inputDirectory.set(selectedBinary.optimizeTask.flatMap { it.outputDirectory })
+                        task.wasmOptExecutable.set(selectedBinary.optimizeTask.map { it.executable.orEmpty() })
+                        task.postPruneArgs.set(BinaryenPipeline.postPruneCleanupArgs(settings))
                     } else {
                         task.dependsOn(selectedBinary.linkTask)
                         task.inputDirectory.set(selectedBinary.linkTask.flatMap { it.destinationDirectory })
+                        task.postPruneArgs.set(emptyList())
                     }
                     task.stripCustomSections.set(settings.stripCustomSections)
                     task.preserveCustomSections.set(settings.preserveCustomSections)
                     task.dropExports.set(settings.effectiveDropExports())
+                    task.pruneDeadInitStringTable.set(settings.profile != OptimizationProfile.DEBUG)
                     task.convertStartToInitialize.set(settings.convertStartToInitialize)
+                    task.ensureReactorInitialize.set(extension.ensureReactorInitialize)
                     task.emitSha256.set(extension.emitSha256)
                     task.outputWasmFile.set(outputWasm)
                     task.outputSha256File.set(outputSha256)
                 }
 
+                val projectVersion = target.version.toString()
+                val abiDescriptorFile = extension.outputDirectory.file(extension.moduleName.map { "$it-abi.json" })
                 val reportTask = target.tasks.register("k2wasmReport", K2WasmReportTask::class.java) { task ->
                     task.group = TASK_GROUP
-                    task.description = "Prints size, section, import/export, and largest-function breakdown and writes JSON."
+                    task.description = "Prints size, section, import/export, and largest-function breakdown and writes JSON and ABI descriptor."
                     task.dependsOn(selectedBinary.linkTask, optimizeTask)
                     task.moduleName.set(extension.moduleName)
+                    task.projectVersion.set(projectVersion)
+                    task.outputEntryName.set(extension.bundle.entryName.orElse(extension.outputFileName))
                     task.profileName.set(settings.profile.cliName)
                     task.runtimeTargetName.set(settings.runtimeTarget.cliName)
                     task.rawWasmDirectory.set(selectedBinary.linkTask.flatMap { it.destinationDirectory })
@@ -146,8 +201,17 @@ class K2WasmPlugin : KotlinCompilerPluginSupportPlugin {
                     if (extension.dumpIrSizes.get()) {
                         task.irSizesDumpFile.set(irSizesFile)
                     }
+                    if (emitSymbolMap) {
+                        task.dependsOn(selectedBinary.optimizeTask)
+                        task.symbolMapFile.set(symbolMapFile)
+                    }
+                    if (irEnabled) {
+                        task.dependsOn(mainCompileTask)
+                        task.sourceMetadataFile.set(sourceMetadataFile)
+                    }
                     task.reportJsonFile.set(extension.outputDirectory.file(extension.moduleName.map { "$it-report.json" }))
                     task.reportTextFile.set(extension.outputDirectory.file(extension.moduleName.map { "$it-report.txt" }))
+                    task.abiDescriptorFile.set(abiDescriptorFile)
                 }
 
                 val verifyEnabled = extension.verify.enabled
@@ -156,6 +220,15 @@ class K2WasmPlugin : KotlinCompilerPluginSupportPlugin {
                     task.description = "Checks the compiled .wasm against k2wasm ABI/size contracts and runs Chasm 2.5.0 verification."
                     task.onlyIf { verifyEnabled.get() }
                     task.wasmFile.set(optimizeTask.flatMap { it.outputWasmFile })
+                    task.profileName.set(settings.profile.cliName)
+                    task.strictInDebug.set(extension.contract.strictInDebug)
+                    task.requireDocumentedCapabilities.set(extension.contract.requireDocumentedCapabilities)
+                    task.enforceFuelBudgets.set(extension.verify.enforceFuelBudgets)
+                    task.mockMemoryWrites.set(extension.verify.mockMemoryWrites)
+                    if (irEnabled) {
+                        task.dependsOn(mainCompileTask)
+                        task.sourceMetadataFile.set(sourceMetadataFile)
+                    }
                     task.allowedImportModules.set(extension.contract.allowedImportModules)
                     task.allowedImports.set(extension.contract.allowedImports)
                     task.forbiddenImportModules.set(extension.contract.forbiddenImportModules)
@@ -190,7 +263,6 @@ class K2WasmPlugin : KotlinCompilerPluginSupportPlugin {
                 }
 
                 val bundleEnabled = extension.bundle.enabled
-                val projectVersion = target.version.toString()
                 val projectLayout = target.layout
                 val packTask = target.tasks.register("k2wasmPack", K2WasmPackTask::class.java) { task ->
                     task.group = TASK_GROUP
@@ -201,6 +273,11 @@ class K2WasmPlugin : KotlinCompilerPluginSupportPlugin {
                     task.entryName.set(extension.bundle.entryName.orElse(extension.outputFileName))
                     task.compressionLevel.set(extension.bundle.compressionLevel)
                     task.emitSha256.set(extension.bundle.emitSha256)
+                    task.includeAbiDescriptor.set(extension.bundle.includeAbiDescriptor)
+                    task.abiDescriptorEntryName.set(extension.bundle.abiDescriptorEntryName)
+                    if (extension.bundle.includeAbiDescriptor.get()) {
+                        task.abiDescriptorFile.set(reportTask.flatMap { it.abiDescriptorFile })
+                    }
                     task.forbiddenArchivePrefixes.set(extension.bundle.forbiddenArchivePrefixes)
                     task.sources.set(extension.bundle.sources)
                     task.sourceFiles.from(
@@ -218,6 +295,22 @@ class K2WasmPlugin : KotlinCompilerPluginSupportPlugin {
                             projectLayout.projectDirectory.file("${archive.asFile.absolutePath}.sha256")
                         },
                     )
+                }
+
+                target.tasks.register("k2wasmSaveBaseline", K2WasmSaveBaselineTask::class.java) { task ->
+                    task.group = TASK_GROUP
+                    task.description = "Saves the latest k2wasmReport JSON as the baseline snapshot for k2wasmDiff."
+                    task.reportJsonFile.set(reportTask.flatMap { it.reportJsonFile })
+                    task.baselineReportFile.set(extension.baselineReportFile)
+                }
+
+                target.tasks.register("k2wasmDiff", K2WasmDiffTask::class.java) { task ->
+                    task.group = "verification"
+                    task.description = "Compares the current build size and ABI against the saved baseline report."
+                    task.currentReportFile.set(reportTask.flatMap { it.reportJsonFile })
+                    task.baselineReportPath.set(extension.baselineReportFile.map { it.asFile.absolutePath })
+                    task.maxRawRegressionBytes.set(extension.maxRawRegressionBytes)
+                    task.maxCompressedRegressionBytes.set(extension.maxCompressedRegressionBytes)
                 }
 
                 target.tasks.register("k2wasmBuild") { task ->
@@ -245,19 +338,24 @@ class K2WasmPlugin : KotlinCompilerPluginSupportPlugin {
         val project = kotlinCompilation.target.project
         val extension = project.extensions.getByType(K2WasmExtension::class.java)
         val cliProfileProvider = project.providers.gradleProperty("k2wasm.profile")
-        val cliTargetProvider = project.providers.gradleProperty("k2wasm.target")
+        val isMain = kotlinCompilation.name == KotlinCompilation.MAIN_COMPILATION_NAME
+        val metadataPathProvider = project.layout.buildDirectory.file("k2wasm/source-abi-metadata.json").map { it.asFile.absolutePath }
         return project.provider {
+            val active = extension.ir.enabled.get() && (isMain || extension.ir.applyToTests.get())
             val profile = cliProfileProvider.orNull?.let(OptimizationProfile::parse) ?: extension.profile.get()
             val stripMsgs = extension.ir.stripPreconditionMessages.orNull ?: profile.stripPreconditionMessages
             val stripAsserts = extension.ir.stripAssertions.orNull ?: profile.stripAssertions
             buildList {
-                add(SubpluginOption("enabled", extension.ir.enabled.get().toString()))
+                add(SubpluginOption("enabled", active.toString()))
                 add(SubpluginOption("stripPreconditionMessages", stripMsgs.toString()))
                 add(SubpluginOption("stripAssertions", stripAsserts.toString()))
                 add(SubpluginOption("noAllocMode", extension.ir.noAllocMode.get()))
                 add(SubpluginOption("forbiddenApiMode", extension.ir.forbiddenApiMode.get()))
                 for (prefix in extension.ir.forbiddenApiPrefixes.get()) {
                     add(SubpluginOption("forbiddenApiPrefix", prefix))
+                }
+                if (isMain && active) {
+                    add(SubpluginOption("metadataOutput", metadataPathProvider.get()))
                 }
             }
         }

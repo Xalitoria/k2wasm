@@ -54,6 +54,13 @@ class K2WasmCommandLineProcessor : CommandLineProcessor {
             required = false,
             allowMultipleOccurrences = true,
         ),
+        CliOption(
+            optionName = K2WasmConfigurationKeys.OPT_METADATA_OUTPUT,
+            valueDescription = "<path>",
+            description = "Optional path where deterministic source-level Wasm ABI metadata JSON is written.",
+            required = false,
+            allowMultipleOccurrences = false,
+        ),
     )
 
     override fun processOption(
@@ -76,6 +83,12 @@ class K2WasmCommandLineProcessor : CommandLineProcessor {
                 val trimmed = value.trim()
                 if (trimmed.isNotEmpty()) {
                     configuration.appendList(K2WasmConfigurationKeys.FORBIDDEN_API_PREFIXES, trimmed)
+                }
+            }
+            K2WasmConfigurationKeys.OPT_METADATA_OUTPUT -> {
+                val trimmed = value.trim()
+                if (trimmed.isNotEmpty()) {
+                    configuration.put(K2WasmConfigurationKeys.METADATA_OUTPUT_PATH, trimmed)
                 }
             }
             else -> throw IllegalArgumentException("Unexpected k2wasm compiler plugin option: ${option.optionName}")

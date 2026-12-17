@@ -145,6 +145,134 @@ class WasmInspectorAndVerifierTest {
         assertEquals(42, verified.callOutcomes.single().returnI32)
     }
 
+    @Test
+    fun `ensures empty _initialize export when absent and is idempotent when present`() {
+        val raw = WasmStripper.stripCustomSections(buildSampleModule(includeCustomSections = false))
+        assertFalse(WasmBinaryInspector.inspect(raw).exports.any { it.name == "_initialize" })
+
+        val withInit = WasmStripper.ensureExportedEmptyFunction(raw)
+        val initStats = WasmBinaryInspector.inspect(withInit)
+        assertTrue(initStats.exports.any { it.name == "_initialize" && it.signature == "() -> ()" })
+        // Idempotent when already exported.
+        assertTrue(withInit.contentEquals(WasmStripper.ensureExportedEmptyFunction(withInit)))
+
+        val verified = ChasmVerifier.verify(
+            wasmBytes = withInit,
+            mockI32Returns = mapOf("env.host_probe" to 10),
+            smokeCalls = listOf(SmokeCallSpec("run", intArgs = listOf(5), expectedI32 = 15)),
+        )
+        assertTrue(verified.ok, "errors=${verified.errors}")
+        assertEquals(true, verified.initOutcome?.ok)
+    }
+
+    @Test
+    fun `resolves function names from symbol map and falls back to export names`() {
+        val stripped = WasmStripper.stripCustomSections(buildSampleModule(includeCustomSections = false))
+        val fallbackStats = WasmBinaryInspector.inspect(stripped)
+        assertEquals("export:run", fallbackStats.functionSizes.single().name)
+
+        val mappedStats = WasmBinaryInspector.inspect(stripped, symbolMap = mapOf(1 to "sample.runImpl"))
+        assertEquals("sample.runImpl", mappedStats.functionSizes.single().name)
+
+        val numericOnlyStats = WasmBinaryInspector.inspect(stripped, symbolMap = mapOf(1 to "0"))
+        assertEquals("export:run", numericOnlyStats.functionSizes.single().name)
+    }
+
+    @Test
+    fun `audits source ABI metadata, relaxes debug contracts, and formats report diffs`() {
+        val raw = buildSampleModule(includeCustomSections = true)
+        val stripped = WasmStripper.stripCustomSections(raw)
+        val rawStats = WasmBinaryInspector.inspect(raw)
+        val strippedStats = WasmBinaryInspector.inspect(stripped)
+
+        val metaJson = """
+            {
+              "schemaVersion": 1,
+              "capabilities": ["probe", "unused-cap"],
+              "exports": [
+                {"name": "run", "kotlinFqName": "pkg.run", "signature": "(i32) -> i32", "noAlloc": true, "fuelBudget": 500}
+              ],
+              "imports": [
+                {"module": "env", "name": "host_probe", "kotlinFqName": "pkg.probe", "signature": "() -> i32", "capabilities": ["probe"]}
+              ]
+            }
+        """.trimIndent()
+        val parsed = AbiMetadata.parseSourceJson(metaJson)
+        val audit = AbiMetadata.audit(parsed, strippedStats)
+        assertEquals(setOf("probe"), audit.usedCapabilities)
+        assertEquals(setOf("unused-cap"), audit.unusedCapabilities)
+        assertEquals(emptyList(), audit.undocumentedImports)
+        assertEquals(mapOf("run" to 500L), audit.fuelBudgetsByExport)
+
+        val descriptor = AbiMetadata.formatDescriptorJson("demo", "0.1.0", "demo.wasm", "tiny", "chasm", strippedStats, parsed)
+        assertTrue(descriptor.contains("\"capabilities\": [\"probe\"]"))
+        assertTrue(descriptor.contains("\"fuelBudget\": 500"))
+
+        val strictContract = WasmContract(
+            allowedImports = mapOf("env" to setOf("host_probe")),
+            forbidCustomSections = true,
+            maxRawBytes = 100,
+            maxInitFuel = 50,
+            requireDocumentedCapabilities = true,
+        )
+        assertTrue(strictContract.evaluate(rawStats, audit).isNotEmpty())
+        val (debugContract, relaxed) = strictContract.relaxedForDebug()
+        assertEquals(emptyList(), debugContract.evaluate(rawStats, audit))
+        assertTrue("forbidCustomSections" in relaxed)
+        assertTrue("maxRawBytes" in relaxed)
+
+        val baseJson = SizeReport.formatJson("demo", "debug", "chasm", null, rawStats, audit)
+        val curJson = SizeReport.formatJson("demo", "tiny", "chasm", rawStats, strippedStats, audit)
+        val diff = SizeReport.diff(SizeReport.parseReportJson(baseJson), SizeReport.parseReportJson(curJson))
+        assertTrue(diff.rawDelta < 0)
+        val diffText = SizeReport.formatDiffText(diff)
+        assertTrue(diffText.contains("k2wasm diff: demo"))
+    }
+
+    @Test
+    fun `supports mock memory writes, sequential responses, and fuel budget enforcement`() {
+        // Module: imports env.read(ptr:i32, cap:i32)->i32, exports memory(1), read_first()->i32
+        val out = ByteArrayOutputStream()
+        fun section(id: Int, vararg body: Int) {
+            out.write(id); out.write(body.size); for (b in body) out.write(b)
+        }
+        fun name(s: String): IntArray = intArrayOf(s.length) + s.encodeToByteArray().map { it.toInt() and 0xFF }
+        out.write(byteArrayOf(0x00, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00))
+        // Type 0: (i32, i32) -> i32, Type 1: () -> i32
+        section(1, 2, 0x60, 2, 0x7F, 0x7F, 1, 0x7F, 0x60, 0, 1, 0x7F)
+        section(2, 1, *name("env"), *name("read"), 0x00, 0x00)
+        section(3, 1, 1)
+        section(5, 1, 0x00, 1)
+        section(7, 2, *name("memory"), 0x02, 0x00, *name("read_first"), 0x00, 0x01)
+        // call 0 (16, 4); drop; i32.const 16; i32.load align=2 offset=0; end
+        val body = intArrayOf(0x00, 0x41, 16, 0x41, 4, 0x10, 0x00, 0x1A, 0x41, 16, 0x28, 0x02, 0x00, 0x0B)
+        section(10, 1, body.size, *body)
+        val wasm = out.toByteArray()
+
+        val result = ChasmVerifier.verify(
+            wasmBytes = wasm,
+            mockMemoryWrites = listOf(
+                MockMemoryWrite("env.read", byteArrayOf(0x07, 0x00, 0x00, 0x00)),
+                MockMemoryWrite("env.read", byteArrayOf(0x2A, 0x00, 0x00, 0x00)),
+            ),
+            smokeCalls = listOf(
+                SmokeCallSpec("read_first", expectedI32 = 7),
+                SmokeCallSpec("read_first", expectedI32 = 42),
+            ),
+        )
+        assertTrue(result.ok, "errors=${result.errors}")
+        assertEquals(listOf(7, 42), result.callOutcomes.map { it.returnI32 })
+
+        // Verify @WasmFuelBudget map triggers failure when exceeded (0 is strictly below consumed >= 1).
+        val overBudget = ChasmVerifier.verify(
+            wasmBytes = wasm,
+            exportFuelBudgets = mapOf("read_first" to 0L),
+            smokeCalls = listOf(SmokeCallSpec("read_first")),
+        )
+        assertFalse(overBudget.ok, "Expected fuel budget failure, fuel=${overBudget.callOutcomes.single().fuelConsumed}")
+        assertTrue(overBudget.errors.any { it.contains("exceeding budget of 0") }, "errors=${overBudget.errors}")
+    }
+
     private fun buildModuleWithStartAndExtraExport(): ByteArray {
         val out = ByteArrayOutputStream()
         fun section(id: Int, vararg body: Int) {

@@ -31,6 +31,8 @@ data class WasmContract(
     val allowedCustomSections: Set<String> = emptySet(),
     /** Forbidden WebAssembly proposal names (for example, `stack-switching`, `simd`, `memory64`, `threads`). */
     val forbiddenFeatures: Set<String> = emptySet(),
+    /** When true and source ABI metadata is available, fails if any non-WASI import lacks `@WasmCapability`. */
+    val requireDocumentedCapabilities: Boolean = false,
     /** Maximum allowed raw `.wasm` byte size (`null` = unlimited). */
     val maxRawBytes: Long? = null,
     /** Maximum allowed DEFLATE-compressed `.wasm` byte size (`null` = unlimited). */
@@ -40,7 +42,43 @@ data class WasmContract(
     /** Maximum allowed Chasm fuel spent during `_initialize()` (`null` = unlimited). */
     val maxInitFuel: Long? = null,
 ) {
-    fun evaluate(stats: WasmModuleStats): List<String> {
+    /**
+     * Returns a copy of this contract relaxed for `DEBUG` profile builds (which skip DCE, keep the
+     * `name`/`sourceMappingURL` custom sections, and retain un-DCE'd stdlib imports such as
+     * `wasi_snapshot_preview1.random_get`), along with the human-readable list of relaxed checks.
+     */
+    fun relaxedForDebug(): Pair<WasmContract, List<String>> {
+        val relaxed = mutableListOf<String>()
+        var updated = this
+        if (forbidCustomSections) {
+            updated = updated.copy(forbidCustomSections = false)
+            relaxed.add("forbidCustomSections")
+        }
+        if (maxRawBytes != null) {
+            updated = updated.copy(maxRawBytes = null)
+            relaxed.add("maxRawBytes")
+        }
+        if (maxCompressedBytes != null) {
+            updated = updated.copy(maxCompressedBytes = null)
+            relaxed.add("maxCompressedBytes")
+        }
+        if (maxInitFuel != null) {
+            updated = updated.copy(maxInitFuel = null)
+            relaxed.add("maxInitFuel")
+        }
+        val hasImportAllowlist = allowedImportModules.isNotEmpty() || allowedImports.isNotEmpty()
+        if (hasImportAllowlist && "wasi_snapshot_preview1" !in forbiddenImportModules) {
+            val existing = updated.allowedImports["wasi_snapshot_preview1"].orEmpty()
+            val merged = existing + SAFE_WASI_PREVIEW1_FUNCTIONS
+            if (merged.size > existing.size && "wasi_snapshot_preview1" !in updated.allowedImportModules) {
+                updated = updated.copy(allowedImports = updated.allowedImports + ("wasi_snapshot_preview1" to merged))
+                relaxed.add("safe-wasi-imports (un-DCE'd dev stdlib)")
+            }
+        }
+        return updated to relaxed
+    }
+
+    fun evaluate(stats: WasmModuleStats, capabilityAudit: CapabilityAudit? = null): List<String> {
         val violations = mutableListOf<String>()
 
         val effectiveAllowedModules = allowedImportModules + allowedImports.keys
@@ -110,6 +148,14 @@ data class WasmContract(
         for (forbidden in forbiddenFeatures) {
             if (forbidden in detected) {
                 violations.add("Module uses forbidden WebAssembly feature '$forbidden'.")
+            }
+        }
+
+        if (requireDocumentedCapabilities && capabilityAudit != null) {
+            for (imp in capabilityAudit.undocumentedImports) {
+                violations.add(
+                    "Import '$imp' is missing a @WasmCapability annotation (required by requireDocumentedCapabilities).",
+                )
             }
         }
 

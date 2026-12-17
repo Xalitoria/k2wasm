@@ -8,10 +8,11 @@ public actual inline fun <R> withScratchBuffer(
 public actual class ScratchBuffer @PublishedApi internal constructor(
     public actual val capacityBytes: Int,
 ) {
-    private val backingBytes: ByteArray = ByteArray(capacityBytes)
+    private val backingBytes: ByteArray
 
     init {
         checkBounds(capacityBytes >= 0)
+        backingBytes = ByteArray(capacityBytes)
     }
 
     public actual val baseAddress: Int = 0

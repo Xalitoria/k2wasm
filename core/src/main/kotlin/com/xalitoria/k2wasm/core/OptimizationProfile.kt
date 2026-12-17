@@ -281,9 +281,12 @@ object BinaryenPipeline {
         settings: ResolvedOptimizationSettings,
         reachabilityDumpPath: String? = null,
         declarationSizesDumpPath: String? = null,
+        keepDebugNamesForSymbolMap: Boolean = false,
     ): List<String> = buildList {
         if (settings.disableDebugInfo) {
-            add("-Xwasm-debug-info=false")
+            if (!keepDebugNamesForSymbolMap) {
+                add("-Xwasm-debug-info=false")
+            }
             add("-Xwasm-generate-dwarf=false")
         }
         if (settings.disableKClassFqn) {
@@ -314,9 +317,8 @@ object BinaryenPipeline {
         }
     }
 
-    /** Arguments passed to Binaryen's `wasm-opt` binary. */
-    fun wasmOptArgs(settings: ResolvedOptimizationSettings): List<String> = buildList {
-        // Feature flags aligned strictly with the selected runtime target.
+    /** Feature flags aligned strictly with the selected runtime target. */
+    fun targetFeatureArgs(settings: ResolvedOptimizationSettings): List<String> = buildList {
         add("--enable-gc")
         add("--enable-reference-types")
         add("--enable-bulk-memory")
@@ -339,6 +341,28 @@ object BinaryenPipeline {
         if (settings.runtimeTarget.supportsSimd) {
             add("--enable-simd")
         }
+    }
+
+    /**
+     * Minimal Binaryen cleanup arguments run *only* when [WasmStripper.pruneDeadInitStringTable]
+     * removed a leftover dead `start` loader, eliminating the now-unreachable empty stub function
+     * and unused WasmGC `rec` type (allowing string-free modules to become pure WebAssembly MVP).
+     */
+    fun postPruneCleanupArgs(settings: ResolvedOptimizationSettings): List<String> = buildList {
+        addAll(targetFeatureArgs(settings))
+        add("--remove-unused-module-elements")
+        add("--remove-unused-types")
+        add("-Oz")
+        if (settings.stripCustomSections) {
+            if ("name" !in settings.preserveCustomSections) add("--strip-debug")
+            if ("producers" !in settings.preserveCustomSections) add("--strip-producers")
+            if ("target_features" !in settings.preserveCustomSections) add("--strip-target-features")
+        }
+    }
+
+    /** Arguments passed to Binaryen's `wasm-opt` binary. */
+    fun wasmOptArgs(settings: ResolvedOptimizationSettings): List<String> = buildList {
+        addAll(targetFeatureArgs(settings))
 
         if (settings.profile == OptimizationProfile.DEBUG) {
             add("-O1")

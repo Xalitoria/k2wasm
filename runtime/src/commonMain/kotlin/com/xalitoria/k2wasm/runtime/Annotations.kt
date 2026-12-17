@@ -27,6 +27,7 @@ public annotation class WasmNoAlloc(
  */
 @Target(AnnotationTarget.FUNCTION)
 @Retention(AnnotationRetention.BINARY)
+@Repeatable
 public annotation class WasmCapability(
     val name: String,
 )

@@ -29,6 +29,62 @@ import io.github.charlietap.chasm.runtime.value.NumberValue
 import io.github.charlietap.chasm.type.NumberType
 import io.github.charlietap.chasm.type.ValueType
 
+import java.io.Serializable
+
+/** Typed numeric WebAssembly value used for [SmokeCallSpec] arguments and expected returns. */
+sealed interface WasmValue : Serializable {
+    fun format(): String
+
+    data class I32(val value: Int) : WasmValue {
+        override fun format(): String = value.toString()
+    }
+
+    data class I64(val value: Long) : WasmValue {
+        override fun format(): String = "${value}L"
+    }
+
+    data class F32(val value: Float) : WasmValue {
+        override fun format(): String = "${value}f"
+    }
+
+    data class F64(val value: Double) : WasmValue {
+        override fun format(): String = value.toString()
+    }
+}
+
+/**
+ * Configures a mock host import that writes [bytes] into the guest module's exported linear
+ * `"memory"` at the pointer passed in [ptrParamIndex] (clamped by [capParamIndex] when set) and
+ * optionally returns [returnI32] (defaults to the number of bytes written when the import returns
+ * `i32`).
+ */
+data class MockMemoryWrite(
+    val qualifiedImportName: String,
+    val bytes: ByteArray,
+    val ptrParamIndex: Int = 0,
+    val capParamIndex: Int? = 1,
+    val returnI32: Int? = null,
+) : Serializable {
+    override fun equals(other: Any?): Boolean {
+        if (this === other) return true
+        if (other !is MockMemoryWrite) return false
+        return qualifiedImportName == other.qualifiedImportName &&
+            ptrParamIndex == other.ptrParamIndex &&
+            capParamIndex == other.capParamIndex &&
+            returnI32 == other.returnI32 &&
+            bytes.contentEquals(other.bytes)
+    }
+
+    override fun hashCode(): Int {
+        var result = qualifiedImportName.hashCode()
+        result = 31 * result + bytes.contentHashCode()
+        result = 31 * result + ptrParamIndex
+        result = 31 * result + (capParamIndex ?: 0)
+        result = 31 * result + (returnI32 ?: 0)
+        return result
+    }
+}
+
 /** A single smoke-test invocation executed inside Chasm 2.5.0 during verification. */
 data class SmokeCallSpec(
     val exportName: String,
@@ -36,13 +92,22 @@ data class SmokeCallSpec(
     val expectedI32: Int? = null,
     val expectTrap: Boolean = false,
     val maxFuel: Long? = null,
-)
+    val wasmArgs: List<WasmValue>? = null,
+    val expectedValue: WasmValue? = null,
+) {
+    fun effectiveArgs(): List<WasmValue> = wasmArgs ?: intArgs.map { WasmValue.I32(it) }
+    fun effectiveExpected(): WasmValue? = expectedValue ?: expectedI32?.let { WasmValue.I32(it) }
+}
 
 /** Outcome of a single Chasm invocation. */
 data class SmokeCallOutcome(
     val exportName: String,
     val ok: Boolean,
     val returnI32: Int? = null,
+    val returnDisplay: String? = null,
+    val argsDisplay: String = "",
+    val trappedAsExpected: Boolean = false,
+    val trapReason: String? = null,
     val fuelConsumed: Long = 0L,
     val durationMicros: Double = 0.0,
     val error: String? = null,
@@ -82,6 +147,8 @@ object ChasmVerifier {
         autoStubHostImports: Boolean = true,
         mockI32Returns: Map<String, Int> = emptyMap(),
         mockI64Returns: Map<String, Long> = emptyMap(),
+        mockMemoryWrites: List<MockMemoryWrite> = emptyList(),
+        exportFuelBudgets: Map<String, Long> = emptyMap(),
         fuelBudgetPerCall: Long = DEFAULT_FUEL_BUDGET,
         maxInitFuel: Long? = null,
         smokeCalls: List<SmokeCallSpec> = emptyList(),
@@ -118,6 +185,7 @@ object ChasmVerifier {
         val stubbedImports = mutableListOf<String>()
         val boundImports = mutableListOf<Import>()
 
+        val memoryWritesByImport = mockMemoryWrites.groupBy { it.qualifiedImportName }
         for (imp in validated.imports) {
             val externalType = imp.type
             if (externalType !is ExternalType.Function) {
@@ -132,6 +200,14 @@ object ChasmVerifier {
             }
             if (hostFn != null) {
                 boundImports.add(Import(imp.moduleName, imp.entityName, function(wasmStore, externalType.functionType, hostFn)))
+                stubbedImports.add(qualified)
+                continue
+            }
+            val writeSpecs = memoryWritesByImport[qualified]
+            if (!writeSpecs.isNullOrEmpty()) {
+                val fnType = externalType.functionType
+                val memWriteFn = buildMemoryWriteStub(wasmStore, memoryHolder, writeSpecs, fnType.results.types)
+                boundImports.add(Import(imp.moduleName, imp.entityName, function(wasmStore, fnType, memWriteFn)))
                 stubbedImports.add(qualified)
                 continue
             }
@@ -178,7 +254,7 @@ object ChasmVerifier {
         val exportedList = exports(wasmInstance)
         memoryHolder[0] = exportedList.firstOrNull { it.name == "memory" }?.value as? Memory
 
-        fun runCall(exportName: String, args: List<ExecutionValue>, budget: Long): SmokeCallOutcome {
+        fun runCall(exportName: String, args: List<ExecutionValue>, argsDisplay: String, budget: Long): SmokeCallOutcome {
             resetFuel(wasmStore)
             addFuel(wasmStore, budget)
             val startNanos = System.nanoTime()
@@ -191,6 +267,8 @@ object ChasmVerifier {
                     exportName = exportName,
                     ok = exit.code == 0,
                     returnI32 = exit.code,
+                    returnDisplay = exit.code.toString(),
+                    argsDisplay = argsDisplay,
                     fuelConsumed = consumed,
                     durationMicros = elapsedMicros,
                     error = if (exit.code == 0) null else "proc_exit(${exit.code})",
@@ -200,11 +278,15 @@ object ChasmVerifier {
             val consumed = consumedFuel(wasmStore, budget)
             return when (callResult) {
                 is ChasmResult.Success -> {
-                    val i32 = (callResult.result.firstOrNull() as? NumberValue.I32)?.value
+                    val first = callResult.result.firstOrNull()
+                    val i32 = (first as? NumberValue.I32)?.value
+                    val display = first?.toWasmValue()?.format()
                     SmokeCallOutcome(
                         exportName = exportName,
                         ok = true,
                         returnI32 = i32,
+                        returnDisplay = display,
+                        argsDisplay = argsDisplay,
                         fuelConsumed = consumed,
                         durationMicros = elapsedMicros,
                     )
@@ -212,6 +294,7 @@ object ChasmVerifier {
                 is ChasmResult.Error -> SmokeCallOutcome(
                     exportName = exportName,
                     ok = false,
+                    argsDisplay = argsDisplay,
                     fuelConsumed = consumed,
                     durationMicros = elapsedMicros,
                     error = callResult.error.error,
@@ -220,56 +303,66 @@ object ChasmVerifier {
         }
 
         val exportNames = exportedList.map { it.name }.toSet()
+        val effectiveMaxInitFuel = maxInitFuel ?: exportFuelBudgets["_initialize"]
         var initOutcome: SmokeCallOutcome? = null
         if (invokeInitialize && "_initialize" in exportNames) {
-            val outcome = runCall("_initialize", emptyList(), fuelBudgetPerCall)
+            val outcome = runCall("_initialize", emptyList(), "", fuelBudgetPerCall)
             initOutcome = outcome
             if (!outcome.ok) {
                 errors.add("Reactor '_initialize' failed: ${outcome.error}")
-            } else if (maxInitFuel != null && outcome.fuelConsumed > maxInitFuel) {
+            } else if (effectiveMaxInitFuel != null && outcome.fuelConsumed > effectiveMaxInitFuel) {
                 errors.add(
-                    "Reactor '_initialize' consumed ${outcome.fuelConsumed} fuel, exceeding budget of $maxInitFuel.",
+                    "Reactor '_initialize' consumed ${outcome.fuelConsumed} fuel, exceeding budget of $effectiveMaxInitFuel.",
                 )
             }
         }
 
         val totalInitFuel = instantiateFuel + (initOutcome?.fuelConsumed ?: 0L)
-        if (errors.isEmpty() && maxInitFuel != null && totalInitFuel > maxInitFuel) {
-            errors.add("Startup (instantiate + _initialize) consumed $totalInitFuel fuel, exceeding budget of $maxInitFuel.")
+        if (errors.isEmpty() && effectiveMaxInitFuel != null && totalInitFuel > effectiveMaxInitFuel) {
+            errors.add("Startup (instantiate + _initialize) consumed $totalInitFuel fuel, exceeding budget of $effectiveMaxInitFuel.")
         }
 
         val callOutcomes = mutableListOf<SmokeCallOutcome>()
         if (errors.isEmpty()) {
             for (spec in smokeCalls) {
+                val typedArgs = spec.effectiveArgs()
+                val argsDisplay = typedArgs.joinToString(", ") { it.format() }
                 if (spec.exportName !in exportNames) {
-                    val outcome = SmokeCallOutcome(spec.exportName, ok = false, error = "Export not found")
+                    val outcome = SmokeCallOutcome(spec.exportName, ok = false, argsDisplay = argsDisplay, error = "Export not found")
                     callOutcomes.add(outcome)
                     errors.add("Smoke call failed: export '${spec.exportName}' not found.")
                     continue
                 }
-                val args = spec.intArgs.map { NumberValue.I32(it) }
-                val outcome = runCall(spec.exportName, args, fuelBudgetPerCall)
-                callOutcomes.add(outcome)
-                if (spec.expectTrap) {
-                    if (outcome.ok) {
+                val args = typedArgs.map { it.toExecutionValue() }
+                val rawOutcome = runCall(spec.exportName, args, argsDisplay, fuelBudgetPerCall)
+                val effectiveMaxFuel = spec.maxFuel ?: exportFuelBudgets[spec.exportName]
+                val finalOutcome = if (spec.expectTrap) {
+                    if (rawOutcome.ok) {
                         errors.add(
-                            "Smoke call '${spec.exportName}(${spec.intArgs.joinToString()})' succeeded with ${outcome.returnI32}, expected a trap.",
+                            "Smoke call '${spec.exportName}($argsDisplay)' succeeded with ${rawOutcome.returnDisplay ?: "void"}, expected a trap.",
                         )
+                        rawOutcome.copy(ok = false, error = "Expected a trap")
+                    } else {
+                        rawOutcome.copy(ok = true, trappedAsExpected = true, trapReason = rawOutcome.error, error = null)
                     }
-                } else if (!outcome.ok) {
-                    errors.add("Smoke call '${spec.exportName}(${spec.intArgs.joinToString()})' failed: ${outcome.error}")
+                } else if (!rawOutcome.ok) {
+                    errors.add("Smoke call '${spec.exportName}($argsDisplay)' failed: ${rawOutcome.error}")
+                    rawOutcome
                 } else {
-                    if (spec.expectedI32 != null && outcome.returnI32 != spec.expectedI32) {
+                    val expected = spec.effectiveExpected()
+                    if (expected != null && rawOutcome.returnDisplay != expected.format()) {
                         errors.add(
-                            "Smoke call '${spec.exportName}' returned ${outcome.returnI32}, expected ${spec.expectedI32}.",
+                            "Smoke call '${spec.exportName}($argsDisplay)' returned ${rawOutcome.returnDisplay ?: "void"}, expected ${expected.format()}.",
                         )
                     }
-                    if (spec.maxFuel != null && outcome.fuelConsumed > spec.maxFuel) {
+                    if (effectiveMaxFuel != null && rawOutcome.fuelConsumed > effectiveMaxFuel) {
                         errors.add(
-                            "Smoke call '${spec.exportName}' consumed ${outcome.fuelConsumed} fuel, exceeding budget of ${spec.maxFuel}.",
+                            "Smoke call '${spec.exportName}($argsDisplay)' consumed ${rawOutcome.fuelConsumed} fuel, exceeding budget of $effectiveMaxFuel.",
                         )
                     }
+                    rawOutcome
                 }
+                callOutcomes.add(finalOutcome)
             }
         }
 
@@ -291,6 +384,52 @@ object ChasmVerifier {
     private fun consumedFuel(store: Store, budget: Long): Long {
         val remaining = (remainingFuel(store) as? ChasmResult.Success)?.result ?: 0L
         return (budget - remaining).coerceAtLeast(0L)
+    }
+
+    private fun WasmValue.toExecutionValue(): ExecutionValue = when (this) {
+        is WasmValue.I32 -> NumberValue.I32(value)
+        is WasmValue.I64 -> NumberValue.I64(value)
+        is WasmValue.F32 -> NumberValue.F32(value)
+        is WasmValue.F64 -> NumberValue.F64(value)
+    }
+
+    private fun ExecutionValue.toWasmValue(): WasmValue? = when (this) {
+        is NumberValue.I32 -> WasmValue.I32(value)
+        is NumberValue.I64 -> WasmValue.I64(value)
+        is NumberValue.F32 -> WasmValue.F32(value)
+        is NumberValue.F64 -> WasmValue.F64(value)
+        else -> null
+    }
+
+    private fun buildMemoryWriteStub(
+        store: Store,
+        memoryHolder: Array<Memory?>,
+        specs: List<MockMemoryWrite>,
+        resultTypes: List<ValueType>,
+    ): HostFunction {
+        var callIndex = 0
+        return HostFunction { params, results ->
+            val spec = specs[callIndex.coerceAtMost(specs.lastIndex)]
+            callIndex++
+            val mem = memoryHolder[0]
+            val ptr = params.readI32(spec.ptrParamIndex)
+            val cap = spec.capParamIndex?.let { params.readI32(it) } ?: spec.bytes.size
+            val count = spec.bytes.size.coerceAtMost(cap.coerceAtLeast(0))
+            val slice = if (count == spec.bytes.size) spec.bytes else spec.bytes.copyOf(count)
+            val wroteOk = mem != null && writeBytes(store, mem, ptr, slice) is ChasmResult.Success
+            if (resultTypes.isNotEmpty()) {
+                val first = resultTypes[0]
+                if (first is ValueType.Number) {
+                    val code = spec.returnI32 ?: if (wroteOk) count else -1
+                    when (first.numberType) {
+                        NumberType.I32 -> results.writeI32(0, code)
+                        NumberType.I64 -> results.writeI64(0, code.toLong())
+                        NumberType.F32 -> results.writeF32(0, code.toFloat())
+                        NumberType.F64 -> results.writeF64(0, code.toDouble())
+                    }
+                }
+            }
+        }
     }
 
     private fun buildNumericStub(

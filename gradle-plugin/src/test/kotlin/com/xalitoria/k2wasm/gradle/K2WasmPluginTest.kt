@@ -26,5 +26,30 @@ class K2WasmPluginTest {
         assertTrue(extension.runBinaryen.get())
         assertTrue(extension.verify.enabled.get())
         assertTrue(extension.verify.runChasm.get())
+        assertTrue(extension.autoOptInWasmInterop.get())
+        assertTrue(extension.verify.enforceFuelBudgets.get())
+    }
+
+    @Test
+    fun `supports zero-import string setters, strictReactor preset, and enableJvmTests`() {
+        val project = ProjectBuilder.builder().withName("dsl-plugin").build()
+        project.pluginManager.apply("com.xalitoria.k2wasm")
+        val extension = project.extensions.getByType(K2WasmExtension::class.java)
+
+        extension.profile("ultra-tiny")
+        extension.runtimeTarget("chasm")
+        extension.binaryKind("reactor")
+        extension.strictReactor(requireInitialize = true)
+        extension.enableJvmTests()
+
+        assertEquals(OptimizationProfile.ULTRA_TINY, extension.profile.get())
+        assertEquals(WasmRuntimeTarget.CHASM, extension.runtimeTarget.get())
+        assertEquals(WasmBinaryKind.LIBRARY, extension.binaryKind.get())
+        assertTrue(extension.convertStartToInitialize.get())
+        assertTrue(extension.ensureReactorInitialize.get())
+        assertTrue(extension.contract.forbidStartSection.get())
+        assertTrue(extension.contract.forbidCustomSections.get())
+        assertTrue(extension.contract.requireReactorInitialize.get())
+        assertTrue(project.tasks.names.contains("jvmTest"))
     }
 }

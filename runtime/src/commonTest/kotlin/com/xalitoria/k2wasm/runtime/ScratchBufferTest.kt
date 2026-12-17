@@ -53,5 +53,49 @@ class ScratchBufferTest {
 
         assertFailsWith<IndexOutOfBoundsException> { buffer.getIntLe(62) }
         assertFailsWith<IndexOutOfBoundsException> { buffer.addressAt(65) }
+        assertFailsWith<IndexOutOfBoundsException> { buffer.sliceAddress(60, 5) }
+        assertEquals(buffer.addressAt(16), buffer.sliceAddress(16, 48))
+    }
+
+    @Test
+    fun `rejects negative capacity consistently and supports unsigned, utf8, and varint cursor ops`() {
+        assertFailsWith<IndexOutOfBoundsException> { withScratchBuffer(-1) { } }
+
+        withScratchBuffer(capacityBytes = 128) { buffer ->
+            buffer.withCursor(startOffset = 4, limitOffset = 64) { cursor ->
+                cursor.writeByte((-1).toByte())
+                cursor.writeBoolean(true)
+                cursor.writeBoolean(false)
+                cursor.writeShortLe((-2).toShort())
+                cursor.writeIntLe(-1)
+                cursor.writeBytes(byteArrayOf(9, 8, 7))
+                val utf8Len = cursor.writeUtf8("k2wasm")
+                val varIntSamples = listOf(0, 1, 127, 128, 16_384, 778, Int.MAX_VALUE, -1)
+                for (sample in varIntSamples) {
+                    cursor.writeVarInt(sample)
+                }
+
+                cursor.reset()
+                assertEquals(255, cursor.readUByte())
+                assertEquals(true, cursor.readBoolean())
+                assertEquals(false, cursor.readBoolean())
+                assertEquals(65_534, cursor.readUShortLe())
+                assertEquals(0xFFFF_FFFFL, cursor.readUIntLe())
+                val raw = ByteArray(3)
+                cursor.readBytes(raw)
+                assertContentEquals(byteArrayOf(9, 8, 7), raw)
+                assertEquals("k2wasm", cursor.readUtf8(utf8Len))
+                for (sample in varIntSamples) {
+                    assertEquals(sample, cursor.readVarInt())
+                }
+            }
+
+            // 6 continuation bytes must fail VarInt decoding.
+            buffer.withCursor { cursor ->
+                repeat(6) { cursor.writeByte(0x80.toByte()) }
+                cursor.reset()
+                assertFailsWith<IllegalArgumentException> { cursor.readVarInt() }
+            }
+        }
     }
 }

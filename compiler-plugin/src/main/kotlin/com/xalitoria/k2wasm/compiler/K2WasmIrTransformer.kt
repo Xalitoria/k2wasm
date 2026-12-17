@@ -15,8 +15,10 @@ import org.jetbrains.kotlin.ir.declarations.IrFunction
 import org.jetbrains.kotlin.ir.declarations.IrParameterKind
 import org.jetbrains.kotlin.ir.declarations.path
 import org.jetbrains.kotlin.ir.expressions.IrCall
+import org.jetbrains.kotlin.ir.expressions.IrConst
 import org.jetbrains.kotlin.ir.expressions.IrConstructorCall
 import org.jetbrains.kotlin.ir.expressions.IrExpression
+import org.jetbrains.kotlin.ir.expressions.IrFunctionExpression
 import org.jetbrains.kotlin.ir.expressions.IrStatementOrigin
 import org.jetbrains.kotlin.ir.expressions.IrStringConcatenation
 import org.jetbrains.kotlin.ir.expressions.impl.IrBlockImpl
@@ -29,6 +31,8 @@ import org.jetbrains.kotlin.ir.expressions.impl.IrThrowImpl
 import org.jetbrains.kotlin.ir.expressions.impl.IrWhenImpl
 import org.jetbrains.kotlin.ir.symbols.IrConstructorSymbol
 import org.jetbrains.kotlin.ir.symbols.UnsafeDuringIrConstructionAPI
+import org.jetbrains.kotlin.ir.types.IrType
+import org.jetbrains.kotlin.ir.types.classFqName
 import org.jetbrains.kotlin.ir.types.isString
 import org.jetbrains.kotlin.ir.util.defaultType
 import org.jetbrains.kotlin.ir.util.fqNameWhenAvailable
@@ -38,6 +42,8 @@ import org.jetbrains.kotlin.ir.visitors.IrElementTransformerVoid
 import org.jetbrains.kotlin.name.ClassId
 import org.jetbrains.kotlin.name.FqName
 import org.jetbrains.kotlin.name.Name
+import java.util.Collections
+import java.util.IdentityHashMap
 
 /**
  * K2-compatible IR optimization and reliability pass for Kotlin/Wasm modules.
@@ -66,7 +72,13 @@ internal class K2WasmIrTransformer(
     private var currentScopeName: String = "<top-level>"
     private var tempCounter: Int = 0
 
+    private val inlineLambdaExpressions: MutableSet<IrFunctionExpression> =
+        Collections.newSetFromMap(IdentityHashMap())
+    private val seenExportNames: MutableMap<String, String> = mutableMapOf()
     private val noArgExceptionCtors: MutableMap<String, IrConstructorSymbol?> = mutableMapOf()
+
+    internal val collectedExports: MutableList<ExportMetadataRecord> = mutableListOf()
+    internal val collectedImports: MutableList<ImportMetadataRecord> = mutableListOf()
 
     private fun findNoArgExceptionCtor(simpleName: String): IrConstructorSymbol? =
         noArgExceptionCtors.getOrPut(simpleName) {
@@ -104,6 +116,7 @@ internal class K2WasmIrTransformer(
     }
 
     override fun visitFunction(declaration: IrFunction): IrStatement {
+        collectAndValidateMetadata(declaration)
         val annotated = declaration.hasAnnotation(WASM_NO_ALLOC_FQ_NAME)
         val previousScope = currentScopeName
         val previousParent = currentParent
@@ -160,12 +173,37 @@ internal class K2WasmIrTransformer(
             }
         }
 
-        // Visit arguments, but skip flagging inline lambda literals passed to inline functions.
+        // Visit arguments, but skip flagging inlined lambda literals passed to inline functions.
         if (noAllocDepth > 0 && config.noAllocMode != DiagnosticMode.OFF && callee.isInline) {
-            expression.transformChildren(this, null)
-            return expression
+            val added = mutableListOf<IrFunctionExpression>()
+            for (param in callee.parameters) {
+                if (!param.isNoinline) {
+                    val arg = expression.arguments.getOrNull(param.indexInParameters) as? IrFunctionExpression
+                    if (arg != null && inlineLambdaExpressions.add(arg)) {
+                        added.add(arg)
+                    }
+                }
+            }
+            try {
+                expression.transformChildren(this, null)
+                return expression
+            } finally {
+                inlineLambdaExpressions.removeAll(added.toSet())
+            }
         }
         return super.visitCall(expression)
+    }
+
+    override fun visitFunctionExpression(expression: IrFunctionExpression): IrExpression {
+        if (noAllocDepth > 0 && config.noAllocMode != DiagnosticMode.OFF && expression !in inlineLambdaExpressions) {
+            report(
+                mode = config.noAllocMode,
+                startOffset = expression.startOffset,
+                message = "[k2wasm] Non-inlined lambda expression may allocate a closure inside @WasmNoAlloc scope '$currentScopeName'. " +
+                    "Hint: extract a top-level function or pass the lambda to an inline helper.",
+            )
+        }
+        return super.visitFunctionExpression(expression)
     }
 
     override fun visitConstructorCall(expression: IrConstructorCall): IrExpression {
@@ -205,7 +243,8 @@ internal class K2WasmIrTransformer(
             report(
                 mode = config.noAllocMode,
                 startOffset = expression.startOffset,
-                message = "[k2wasm] String concatenation allocates on the WasmGC heap inside @WasmNoAlloc scope '$currentScopeName'.",
+                message = "[k2wasm] String concatenation allocates on the WasmGC heap inside @WasmNoAlloc scope '$currentScopeName'. " +
+                    "Hint: use integer/ScratchBuffer formatting, or avoid string templates in debug-visible require/check calls.",
             )
         }
         return super.visitStringConcatenation(expression)
@@ -321,6 +360,99 @@ internal class K2WasmIrTransformer(
         return null
     }
 
+    private fun collectAndValidateMetadata(declaration: IrFunction) {
+        val fqName = declaration.fqNameWhenAvailable?.asString() ?: declaration.name.asString()
+
+        val exportAnn = declaration.annotations.firstOrNull { it.type.classFqName == WASM_EXPORT_FQ_NAME }
+        val importAnn = declaration.annotations.firstOrNull { it.type.classFqName == WASM_IMPORT_FQ_NAME }
+        val fuelAnn = declaration.annotations.firstOrNull { it.type.classFqName == WASM_FUEL_BUDGET_FQ_NAME }
+        val capabilityAnns = declaration.annotations.filter { it.type.classFqName == WASM_CAPABILITY_FQ_NAME }
+
+        val fuelBudget = fuelAnn?.let { ann ->
+            val raw = (ann.arguments.firstOrNull() as? IrConst)?.value as? Number
+            val budget = raw?.toLong()
+            if (budget != null && budget <= 0L) {
+                report(
+                    mode = DiagnosticMode.ERROR,
+                    startOffset = ann.startOffset.takeIf { it >= 0 } ?: declaration.startOffset,
+                    message = "[k2wasm] @WasmFuelBudget on '$fqName' must be > 0 (got $budget).",
+                )
+            }
+            budget
+        }
+
+        val capabilities = mutableListOf<String>()
+        for (ann in capabilityAnns) {
+            val rawName = ((ann.arguments.firstOrNull() as? IrConst)?.value as? String)?.trim().orEmpty()
+            if (rawName.isEmpty()) {
+                report(
+                    mode = DiagnosticMode.ERROR,
+                    startOffset = ann.startOffset.takeIf { it >= 0 } ?: declaration.startOffset,
+                    message = "[k2wasm] @WasmCapability on '$fqName' must not be blank.",
+                )
+            } else {
+                capabilities.add(rawName)
+            }
+        }
+
+        if (exportAnn != null) {
+            val explicitName = ((exportAnn.arguments.firstOrNull() as? IrConst)?.value as? String)?.takeIf { it.isNotEmpty() }
+            val exportName = explicitName ?: declaration.name.asString()
+            val previousOwner = seenExportNames.putIfAbsent(exportName, fqName)
+            if (previousOwner != null && previousOwner != fqName) {
+                report(
+                    mode = DiagnosticMode.ERROR,
+                    startOffset = declaration.startOffset,
+                    message = "[k2wasm] Duplicate @WasmExport('$exportName') on '$fqName' (already declared on '$previousOwner').",
+                )
+            }
+            collectedExports.add(
+                ExportMetadataRecord(
+                    exportName = exportName,
+                    kotlinFqName = fqName,
+                    signature = formatWasmSignature(declaration),
+                    noAlloc = declaration.hasAnnotation(WASM_NO_ALLOC_FQ_NAME),
+                    fuelBudget = fuelBudget?.takeIf { it > 0L },
+                ),
+            )
+        }
+
+        if (importAnn != null) {
+            val moduleName = ((importAnn.arguments.getOrNull(0) as? IrConst)?.value as? String).orEmpty()
+            val explicitImport = ((importAnn.arguments.getOrNull(1) as? IrConst)?.value as? String)?.takeIf { it.isNotEmpty() }
+            val importName = explicitImport ?: declaration.name.asString()
+            collectedImports.add(
+                ImportMetadataRecord(
+                    moduleName = moduleName,
+                    importName = importName,
+                    kotlinFqName = fqName,
+                    signature = formatWasmSignature(declaration),
+                    capabilities = capabilities.distinct().sorted(),
+                ),
+            )
+        }
+    }
+
+    private fun formatWasmSignature(declaration: IrFunction): String {
+        val params = declaration.parameters
+            .filter { it.kind == IrParameterKind.Regular }
+            .joinToString(", ") { formatWasmType(it.type) }
+        val ret = formatWasmType(declaration.returnType)
+        val retFormatted = if (ret == "unit") "()" else ret
+        return "($params) -> $retFormatted"
+    }
+
+    private fun formatWasmType(type: IrType): String = when (type.classFqName?.asString()) {
+        "kotlin.Unit", "kotlin.Nothing" -> "unit"
+        "kotlin.Boolean", "kotlin.Byte", "kotlin.Short", "kotlin.Char", "kotlin.Int",
+        "kotlin.UByte", "kotlin.UShort", "kotlin.UInt",
+        -> "i32"
+        "kotlin.Long", "kotlin.ULong" -> "i64"
+        "kotlin.Float" -> "f32"
+        "kotlin.Double" -> "f64"
+        else -> "ref"
+    }
+
     private fun isStringPlusCall(fqName: String, callee: IrFunction): Boolean {
         if (fqName != "kotlin.String.plus") return false
         return callee.returnType.isString()
@@ -346,6 +478,10 @@ internal class K2WasmIrTransformer(
     companion object {
         private val KOTLIN_PACKAGE: FqName = FqName("kotlin")
         private val WASM_NO_ALLOC_FQ_NAME: FqName = FqName("com.xalitoria.k2wasm.runtime.WasmNoAlloc")
+        private val WASM_CAPABILITY_FQ_NAME: FqName = FqName("com.xalitoria.k2wasm.runtime.WasmCapability")
+        private val WASM_FUEL_BUDGET_FQ_NAME: FqName = FqName("com.xalitoria.k2wasm.runtime.WasmFuelBudget")
+        private val WASM_EXPORT_FQ_NAME: FqName = FqName("kotlin.wasm.WasmExport")
+        private val WASM_IMPORT_FQ_NAME: FqName = FqName("kotlin.wasm.WasmImport")
 
         private val STRIPPABLE_EXCEPTION_CLASSES: Set<String> = setOf(
             "kotlin.IllegalArgumentException",

@@ -15,3 +15,24 @@ subprojects {
         options.release.set(21)
     }
 }
+
+val isWindows = System.getProperty("os.name").lowercase().contains("windows")
+val wrapperScript = layout.projectDirectory.file(if (isWindows) "gradlew.bat" else "gradlew").asFile.absolutePath
+
+val checkSamples = tasks.register<Exec>("checkSamples") {
+    group = "verification"
+    description = "Builds, verifies (Chasm 2.5.0), reports, and packs all composite samples."
+    commandLine(
+        wrapperScript,
+        "-p",
+        "samples",
+        ":hello-reactor:k2wasmBuild",
+        ":minekmp-interceptor:k2wasmBuild",
+    )
+}
+
+tasks.register("checkAll") {
+    group = "verification"
+    description = "Runs all module checks plus all composite samples."
+    dependsOn(subprojects.map { it.tasks.named("check") }, checkSamples)
+}

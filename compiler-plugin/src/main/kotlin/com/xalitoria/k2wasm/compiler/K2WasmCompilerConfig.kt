@@ -28,6 +28,7 @@ data class K2WasmCompilerConfig(
     val noAllocMode: DiagnosticMode = DiagnosticMode.WARN,
     val forbiddenApiMode: DiagnosticMode = DiagnosticMode.ERROR,
     val forbiddenApiPrefixes: List<String> = emptyList(),
+    val metadataOutputPath: String? = null,
 )
 
 object K2WasmConfigurationKeys {
@@ -39,6 +40,7 @@ object K2WasmConfigurationKeys {
     const val OPT_NO_ALLOC_MODE: String = "noAllocMode"
     const val OPT_FORBIDDEN_API_MODE: String = "forbiddenApiMode"
     const val OPT_FORBIDDEN_API_PREFIX: String = "forbiddenApiPrefix"
+    const val OPT_METADATA_OUTPUT: String = "metadataOutput"
 
     val ENABLED: CompilerConfigurationKey<Boolean> = CompilerConfigurationKey.create("k2wasm.enabled")
     val STRIP_PRECONDITION_MESSAGES: CompilerConfigurationKey<Boolean> = CompilerConfigurationKey.create("k2wasm.stripPreconditionMessages")
@@ -46,6 +48,7 @@ object K2WasmConfigurationKeys {
     val NO_ALLOC_MODE: CompilerConfigurationKey<DiagnosticMode> = CompilerConfigurationKey.create("k2wasm.noAllocMode")
     val FORBIDDEN_API_MODE: CompilerConfigurationKey<DiagnosticMode> = CompilerConfigurationKey.create("k2wasm.forbiddenApiMode")
     val FORBIDDEN_API_PREFIXES: CompilerConfigurationKey<List<String>> = CompilerConfigurationKey.create("k2wasm.forbiddenApiPrefixes")
+    val METADATA_OUTPUT_PATH: CompilerConfigurationKey<String> = CompilerConfigurationKey.create("k2wasm.metadataOutputPath")
 
     fun fromConfiguration(configuration: CompilerConfiguration): K2WasmCompilerConfig = K2WasmCompilerConfig(
         enabled = configuration[ENABLED] ?: true,
@@ -54,5 +57,6 @@ object K2WasmConfigurationKeys {
         noAllocMode = configuration[NO_ALLOC_MODE] ?: DiagnosticMode.WARN,
         forbiddenApiMode = configuration[FORBIDDEN_API_MODE] ?: DiagnosticMode.ERROR,
         forbiddenApiPrefixes = configuration[FORBIDDEN_API_PREFIXES] ?: emptyList(),
+        metadataOutputPath = configuration[METADATA_OUTPUT_PATH],
     )
 }

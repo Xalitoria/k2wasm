@@ -1,6 +1,8 @@
 package com.xalitoria.k2wasm.gradle.tasks
 
+import com.xalitoria.k2wasm.core.AbiMetadata
 import com.xalitoria.k2wasm.core.ChasmVerifier
+import com.xalitoria.k2wasm.core.MockMemoryWrite
 import com.xalitoria.k2wasm.core.SmokeCallSpec
 import com.xalitoria.k2wasm.core.WasmBinaryInspector
 import com.xalitoria.k2wasm.core.WasmContract
@@ -104,6 +106,26 @@ abstract class K2WasmVerifyTask : DefaultTask() {
     abstract val mockI64Returns: MapProperty<String, Long>
 
     @get:Input
+    abstract val profileName: Property<String>
+
+    @get:Input
+    abstract val strictInDebug: Property<Boolean>
+
+    @get:Input
+    abstract val requireDocumentedCapabilities: Property<Boolean>
+
+    @get:Input
+    abstract val enforceFuelBudgets: Property<Boolean>
+
+    @get:Input
+    abstract val mockMemoryWrites: ListProperty<MockMemoryWrite>
+
+    @get:InputFile
+    @get:Optional
+    @get:PathSensitive(PathSensitivity.NONE)
+    abstract val sourceMetadataFile: RegularFileProperty
+
+    @get:Input
     abstract val smokeCalls: ListProperty<SmokeCallConfig>
 
     @get:OutputFile
@@ -113,8 +135,10 @@ abstract class K2WasmVerifyTask : DefaultTask() {
     fun verify() {
         val bytes = wasmFile.get().asFile.readBytes()
         val stats = WasmBinaryInspector.inspect(bytes)
+        val sourceMetadata = sourceMetadataFile.orNull?.asFile?.let(AbiMetadata::parseSourceFile)
+        val capabilityAudit = sourceMetadata?.let { AbiMetadata.audit(it, stats) }
 
-        val contract = WasmContract(
+        val baseContract = WasmContract(
             allowedImportModules = allowedImportModules.get(),
             allowedImports = allowedImports.get(),
             forbiddenImportModules = forbiddenImportModules.get(),
@@ -129,19 +153,34 @@ abstract class K2WasmVerifyTask : DefaultTask() {
             forbidCustomSections = forbidCustomSections.get(),
             allowedCustomSections = allowedCustomSections.get(),
             forbiddenFeatures = forbiddenFeatures.get(),
+            requireDocumentedCapabilities = requireDocumentedCapabilities.get(),
             maxRawBytes = maxRawBytes.orNull,
             maxCompressedBytes = maxCompressedBytes.orNull,
             maxInitialMemoryPages = maxInitialMemoryPages.orNull,
             maxInitFuel = maxInitFuel.orNull,
         )
+        val isDebug = profileName.get().equals("debug", ignoreCase = true)
+        val (contract, relaxedInDebug) = if (isDebug && !strictInDebug.get()) {
+            baseContract.relaxedForDebug()
+        } else {
+            baseContract to emptyList()
+        }
 
         val allErrors = mutableListOf<String>()
-        allErrors.addAll(contract.evaluate(stats))
+        allErrors.addAll(contract.evaluate(stats, capabilityAudit))
 
         val summary = StringBuilder()
         summary.appendLine("k2wasm verify: ${wasmFile.get().asFile.name} (${stats.rawBytes} B raw, ${stats.deflateBytes} B deflate)")
+        if (relaxedInDebug.isNotEmpty()) {
+            summary.appendLine("  [debug] relaxed checks: ${relaxedInDebug.joinToString()} (set contract.strictInDebug = true to enforce)")
+        }
 
         if (runChasm.get()) {
+            val fuelBudgets = if (enforceFuelBudgets.get() && (!isDebug || strictInDebug.get())) {
+                capabilityAudit?.fuelBudgetsByExport.orEmpty()
+            } else {
+                emptyMap()
+            }
             val chasmResult = ChasmVerifier.verify(
                 wasmBytes = bytes,
                 instantiateModule = instantiateModule.get(),
@@ -149,10 +188,20 @@ abstract class K2WasmVerifyTask : DefaultTask() {
                 autoStubHostImports = autoStubHostImports.get(),
                 mockI32Returns = mockI32Returns.get(),
                 mockI64Returns = mockI64Returns.get(),
+                mockMemoryWrites = mockMemoryWrites.get(),
+                exportFuelBudgets = fuelBudgets,
                 fuelBudgetPerCall = fuelBudgetPerCall.get(),
-                maxInitFuel = maxInitFuel.orNull,
+                maxInitFuel = contract.maxInitFuel,
                 smokeCalls = smokeCalls.get().map {
-                    SmokeCallSpec(it.exportName, it.intArgs, it.expectedI32, it.expectTrap, it.maxFuel)
+                    SmokeCallSpec(
+                        exportName = it.exportName,
+                        intArgs = it.intArgs,
+                        expectedI32 = it.expectedI32,
+                        expectTrap = it.expectTrap,
+                        maxFuel = if (isDebug && !strictInDebug.get()) null else it.maxFuel,
+                        wasmArgs = it.wasmArgs,
+                        expectedValue = it.expectedValue,
+                    )
                 },
             )
             summary.appendLine(
@@ -179,18 +228,30 @@ abstract class K2WasmVerifyTask : DefaultTask() {
                 )
             }
             for (call in chasmResult.callOutcomes) {
-                summary.appendLine(
+                val line = if (call.trappedAsExpected) {
                     String.format(
                         Locale.US,
-                        "  %s(): ok=%s, ret=%s, fuel=%d, time=%.1f us%s",
+                        "  %s(%s): trapped as expected (%s), fuel=%d, time=%.1f us",
                         call.exportName,
-                        call.ok,
-                        call.returnI32?.toString() ?: "void",
+                        call.argsDisplay,
+                        call.trapReason ?: "trap",
+                        call.fuelConsumed,
+                        call.durationMicros,
+                    )
+                } else {
+                    String.format(
+                        Locale.US,
+                        "  %s(%s): %s, ret=%s, fuel=%d, time=%.1f us%s",
+                        call.exportName,
+                        call.argsDisplay,
+                        if (call.ok) "ok" else "FAILED",
+                        call.returnDisplay ?: call.returnI32?.toString() ?: "void",
                         call.fuelConsumed,
                         call.durationMicros,
                         call.error?.let { ", error=$it" } ?: "",
-                    ),
-                )
+                    )
+                }
+                summary.appendLine(line)
             }
             for (line in chasmResult.stdoutLines) {
                 summary.appendLine("  [stdout] $line")

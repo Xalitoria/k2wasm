@@ -40,5 +40,12 @@ private class K2WasmIrGenerationExtension(
     override fun generate(moduleFragment: IrModuleFragment, pluginContext: IrPluginContext) {
         val transformer = K2WasmIrTransformer(config, pluginContext, diagnosticSink)
         moduleFragment.transform(transformer, null)
+        config.metadataOutputPath?.let { path ->
+            K2WasmMetadataWriter.writeToFile(
+                path = path,
+                exports = transformer.collectedExports,
+                imports = transformer.collectedImports,
+            )
+        }
     }
 }
