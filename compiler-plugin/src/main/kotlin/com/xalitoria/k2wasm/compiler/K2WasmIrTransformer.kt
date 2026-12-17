@@ -21,6 +21,7 @@ import org.jetbrains.kotlin.ir.expressions.IrExpression
 import org.jetbrains.kotlin.ir.expressions.IrFunctionExpression
 import org.jetbrains.kotlin.ir.expressions.IrStatementOrigin
 import org.jetbrains.kotlin.ir.expressions.IrStringConcatenation
+import org.jetbrains.kotlin.ir.expressions.IrTypeOperator
 import org.jetbrains.kotlin.ir.expressions.impl.IrBlockImpl
 import org.jetbrains.kotlin.ir.expressions.impl.IrBranchImpl
 import org.jetbrains.kotlin.ir.expressions.impl.IrCallImpl
@@ -28,12 +29,14 @@ import org.jetbrains.kotlin.ir.expressions.impl.IrConstImpl
 import org.jetbrains.kotlin.ir.expressions.impl.IrConstructorCallImpl
 import org.jetbrains.kotlin.ir.expressions.impl.IrGetValueImpl
 import org.jetbrains.kotlin.ir.expressions.impl.IrThrowImpl
+import org.jetbrains.kotlin.ir.expressions.impl.IrTypeOperatorCallImpl
 import org.jetbrains.kotlin.ir.expressions.impl.IrWhenImpl
 import org.jetbrains.kotlin.ir.symbols.IrConstructorSymbol
 import org.jetbrains.kotlin.ir.symbols.UnsafeDuringIrConstructionAPI
 import org.jetbrains.kotlin.ir.types.IrType
 import org.jetbrains.kotlin.ir.types.classFqName
 import org.jetbrains.kotlin.ir.types.isString
+import org.jetbrains.kotlin.ir.types.isStringClassType
 import org.jetbrains.kotlin.ir.util.defaultType
 import org.jetbrains.kotlin.ir.util.fqNameWhenAvailable
 import org.jetbrains.kotlin.ir.util.hasAnnotation
@@ -211,7 +214,7 @@ internal class K2WasmIrTransformer(
         val fqName = constructedClass.fqNameWhenAvailable?.asString()
         if (config.stripPreconditionMessages && fqName != null && fqName in STRIPPABLE_EXCEPTION_CLASSES) {
             val regularParams = expression.symbol.owner.parameters.filter { it.kind == IrParameterKind.Regular }
-            if (regularParams.size == 1 && regularParams[0].type.isString()) {
+            if (regularParams.size == 1 && regularParams[0].type.isStringClassType()) {
                 val simpleName = fqName.substringAfterLast('.')
                 findNoArgExceptionCtor(simpleName)?.let { noArgCtor ->
                     return IrConstructorCallImpl(
@@ -344,6 +347,14 @@ internal class K2WasmIrTransformer(
                 origin = IrStatementOrigin.IF,
                 branches = listOf(IrBranchImpl(start, end, eqNull, throwExpr)),
             )
+            val nonNullRead = IrTypeOperatorCallImpl(
+                startOffset = start,
+                endOffset = end,
+                type = expression.type,
+                operator = IrTypeOperator.IMPLICIT_CAST,
+                typeOperand = expression.type,
+                argument = IrGetValueImpl(start, end, tempVar.symbol),
+            )
             return IrBlockImpl(
                 startOffset = start,
                 endOffset = end,
@@ -352,7 +363,7 @@ internal class K2WasmIrTransformer(
                 statements = listOf(
                     tempVar,
                     checkBranch,
-                    IrGetValueImpl(start, end, expression.type, tempVar.symbol, null),
+                    nonNullRead,
                 ),
             )
         }

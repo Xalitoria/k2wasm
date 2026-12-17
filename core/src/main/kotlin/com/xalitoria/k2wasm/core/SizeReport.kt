@@ -70,7 +70,7 @@ object SizeReport {
         val dataBytes = stats.sections.firstOrNull { it.name == "data" }?.totalBytes ?: 0
         if (!isDebug && dataBytes >= 2_048) {
             add(
-                "Data section is ${formatBytes(dataBytes)} (often Kotlin stdlib's FreeListAllocator/error string pool from linear-memory use such as withScratchBuffer or println).",
+                "Data section is ${formatBytes(dataBytes)} (often Kotlin stdlib's ~5.3 KiB string pool rooted by withScratchBuffer, println, or dynamic integer division/remainder `/` `%` error paths).",
             )
         }
         if (!isDebug && stats.imports.any { it.qualifiedName == "wasi_snapshot_preview1.random_get" }) {

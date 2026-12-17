@@ -113,11 +113,19 @@ public class ScratchCursor(
     private val startOffset: Int = 0,
     private val limitOffset: Int = buffer.capacityBytes,
 ) {
+    init {
+        checkBounds(startOffset >= 0 && limitOffset >= startOffset && limitOffset <= buffer.capacityBytes)
+    }
+
     public var position: Int = startOffset
         private set
 
     public val remaining: Int
         get() = limitOffset - position
+
+    private fun requireRemaining(byteCount: Int) {
+        checkBounds(byteCount >= 0 && byteCount <= remaining)
+    }
 
     public fun reset(newPosition: Int = startOffset) {
         checkBounds(newPosition >= startOffset && newPosition <= limitOffset)
@@ -125,11 +133,12 @@ public class ScratchCursor(
     }
 
     public fun skip(byteCount: Int) {
-        checkBounds(byteCount >= 0 && byteCount <= remaining)
+        requireRemaining(byteCount)
         position += byteCount
     }
 
     public fun readByte(): Byte {
+        requireRemaining(1)
         val value = buffer.getByte(position)
         position += 1
         return value
@@ -140,6 +149,7 @@ public class ScratchCursor(
     public fun readBoolean(): Boolean = readByte().toInt() != 0
 
     public fun readShortLe(): Short {
+        requireRemaining(2)
         val value = buffer.getShortLe(position)
         position += 2
         return value
@@ -148,6 +158,7 @@ public class ScratchCursor(
     public fun readUShortLe(): Int = readShortLe().toInt() and 0xFFFF
 
     public fun readIntLe(): Int {
+        requireRemaining(4)
         val value = buffer.getIntLe(position)
         position += 4
         return value
@@ -156,18 +167,21 @@ public class ScratchCursor(
     public fun readUIntLe(): Long = readIntLe().toLong() and 0xFFFF_FFFFL
 
     public fun readLongLe(): Long {
+        requireRemaining(8)
         val value = buffer.getLongLe(position)
         position += 8
         return value
     }
 
     public fun readFloatLe(): Float {
+        requireRemaining(4)
         val value = buffer.getFloatLe(position)
         position += 4
         return value
     }
 
     public fun readDoubleLe(): Double {
+        requireRemaining(8)
         val value = buffer.getDoubleLe(position)
         position += 8
         return value
@@ -178,13 +192,13 @@ public class ScratchCursor(
         destinationOffset: Int = 0,
         length: Int = destination.size - destinationOffset,
     ) {
-        checkBounds(length >= 0 && length <= remaining)
+        requireRemaining(length)
         buffer.readBytes(position, destination, destinationOffset, length)
         position += length
     }
 
     public fun readUtf8(byteLength: Int): String {
-        checkBounds(byteLength >= 0 && byteLength <= remaining)
+        requireRemaining(byteLength)
         val value = buffer.readUtf8(position, byteLength)
         position += byteLength
         return value
@@ -204,6 +218,7 @@ public class ScratchCursor(
     }
 
     public fun writeByte(value: Byte) {
+        requireRemaining(1)
         buffer.putByte(position, value)
         position += 1
     }
@@ -213,26 +228,31 @@ public class ScratchCursor(
     }
 
     public fun writeShortLe(value: Short) {
+        requireRemaining(2)
         buffer.putShortLe(position, value)
         position += 2
     }
 
     public fun writeIntLe(value: Int) {
+        requireRemaining(4)
         buffer.putIntLe(position, value)
         position += 4
     }
 
     public fun writeLongLe(value: Long) {
+        requireRemaining(8)
         buffer.putLongLe(position, value)
         position += 8
     }
 
     public fun writeFloatLe(value: Float) {
+        requireRemaining(4)
         buffer.putFloatLe(position, value)
         position += 4
     }
 
     public fun writeDoubleLe(value: Double) {
+        requireRemaining(8)
         buffer.putDoubleLe(position, value)
         position += 8
     }
@@ -242,7 +262,7 @@ public class ScratchCursor(
         sourceOffset: Int = 0,
         length: Int = source.size - sourceOffset,
     ) {
-        checkBounds(length >= 0 && length <= remaining)
+        requireRemaining(length)
         buffer.writeBytes(position, source, sourceOffset, length)
         position += length
     }
@@ -292,45 +312,61 @@ public inline fun <R> ScratchBuffer.withCursor(
 
 @PublishedApi
 internal object Utf8ScratchCodec {
+    /** Returns the exact UTF-8 byte count of [value] (replacing unpaired surrogates with U+FFFD). */
+    internal fun encodedLength(value: CharSequence): Int {
+        var total = 0
+        var i = 0
+        val length = value.length
+        while (i < length) {
+            val cu = value[i].code
+            when {
+                cu < 0x80 -> total += 1
+                cu < 0x800 -> total += 2
+                cu in 0xD800..0xDBFF && i + 1 < length && value[i + 1].code in 0xDC00..0xDFFF -> {
+                    total += 4
+                    i++
+                }
+                else -> total += 3
+            }
+            i++
+        }
+        return total
+    }
+
     internal inline fun encodeInto(
         value: CharSequence,
         startOffset: Int,
         capacityBytes: Int,
         putByte: (offset: Int, byte: Byte) -> Unit,
     ): Int {
+        checkBounds(value.length <= capacityBytes && encodedLength(value) <= capacityBytes)
         var cursor = startOffset
-        val limit = startOffset + capacityBytes
         var charIndex = 0
         val length = value.length
         while (charIndex < length) {
             val codeUnit = value[charIndex].code
             when {
                 codeUnit < 0x80 -> {
-                    checkBounds(cursor + 1 <= limit)
                     putByte(cursor++, codeUnit.toByte())
                 }
                 codeUnit < 0x800 -> {
-                    checkBounds(cursor + 2 <= limit)
                     putByte(cursor++, (0xC0 or (codeUnit ushr 6)).toByte())
                     putByte(cursor++, (0x80 or (codeUnit and 0x3F)).toByte())
                 }
                 codeUnit in 0xD800..0xDBFF && charIndex + 1 < length && value[charIndex + 1].code in 0xDC00..0xDFFF -> {
                     val lowSurrogate = value[++charIndex].code
                     val codePoint = 0x10000 + (((codeUnit - 0xD800) shl 10) or (lowSurrogate - 0xDC00))
-                    checkBounds(cursor + 4 <= limit)
                     putByte(cursor++, (0xF0 or (codePoint ushr 18)).toByte())
                     putByte(cursor++, (0x80 or ((codePoint ushr 12) and 0x3F)).toByte())
                     putByte(cursor++, (0x80 or ((codePoint ushr 6) and 0x3F)).toByte())
                     putByte(cursor++, (0x80 or (codePoint and 0x3F)).toByte())
                 }
                 codeUnit in 0xD800..0xDFFF -> {
-                    checkBounds(cursor + 3 <= limit)
                     putByte(cursor++, 0xEF.toByte())
                     putByte(cursor++, 0xBF.toByte())
                     putByte(cursor++, 0xBD.toByte())
                 }
                 else -> {
-                    checkBounds(cursor + 3 <= limit)
                     putByte(cursor++, (0xE0 or (codeUnit ushr 12)).toByte())
                     putByte(cursor++, (0x80 or ((codeUnit ushr 6) and 0x3F)).toByte())
                     putByte(cursor++, (0x80 or (codeUnit and 0x3F)).toByte())

@@ -101,6 +101,7 @@ object WasmStripper {
         var startFuncIndex: Int? = null
         val exportedFuncs = mutableSetOf<Int>()
         val globalSectionRanges = mutableListOf<Pair<Int, Int>>()
+        val elementSectionRanges = mutableListOf<Pair<Int, Int>>()
         var codeSectionPayload: Pair<Int, Int>? = null
         var dataSegmentCount = 0
         var singleDataSegmentIsPassive = false
@@ -140,6 +141,7 @@ object WasmStripper {
                     }
                 }
                 8 -> startFuncIndex = scan.readUleb32()
+                9 -> elementSectionRanges.add(start to end)
                 10 -> codeSectionPayload = start to end
                 11 -> {
                     hasDataSection = true
@@ -184,6 +186,11 @@ object WasmStripper {
             }
         }
         for (range in globalSectionRanges) {
+            if (containsDataSegmentOpcodePrefix(wasmBytes, range.first, range.second)) {
+                return wasmBytes.copyOf()
+            }
+        }
+        for (range in elementSectionRanges) {
             if (containsDataSegmentOpcodePrefix(wasmBytes, range.first, range.second)) {
                 return wasmBytes.copyOf()
             }
@@ -327,7 +334,9 @@ object WasmStripper {
             val payloadStart = reader.position
             val payloadEnd = payloadStart + payloadSize
 
-            if (!hasExportSection && !insertedExport && sectionId != 0 && sectionId > 7) {
+            if (!hasExportSection && !insertedExport && sectionId != 0 &&
+                canonicalSectionOrder(sectionId) > canonicalSectionOrder(7)
+            ) {
                 writeExportSection(output, listOf(newEntry))
                 insertedExport = true
             }
@@ -442,21 +451,22 @@ object WasmStripper {
 
         fun emitMissingBefore(nextSectionId: Int) {
             if (nextSectionId == 0) return
-            if (!emittedType && nextSectionId > 1) {
+            val nextOrder = canonicalSectionOrder(nextSectionId)
+            if (!emittedType && nextOrder > canonicalSectionOrder(1)) {
                 val body = byteArrayOf(0x01, 0x60, 0x00, 0x00)
                 output.write(1); output.writeUleb32(body.size); output.write(body)
                 emittedType = true
             }
-            if (!emittedFunc && nextSectionId > 3) {
+            if (!emittedFunc && nextOrder > canonicalSectionOrder(3)) {
                 val body = ByteArrayOutputStream().apply { writeUleb32(1); writeUleb32(voidTypeIndex) }.toByteArray()
                 output.write(3); output.writeUleb32(body.size); output.write(body)
                 emittedFunc = true
             }
-            if (!emittedExport && nextSectionId > 7) {
+            if (!emittedExport && nextOrder > canonicalSectionOrder(7)) {
                 writeExportSection(output, listOf(exportEntry))
                 emittedExport = true
             }
-            if (!emittedCode && nextSectionId > 10) {
+            if (!emittedCode && nextOrder > canonicalSectionOrder(10)) {
                 val body = byteArrayOf(0x01, 0x02, 0x00, 0x0B)
                 output.write(10); output.writeUleb32(body.size); output.write(body)
                 emittedCode = true
@@ -571,6 +581,25 @@ object WasmStripper {
             }
         }
         return typeIndex to voidVoid
+    }
+
+    /** WebAssembly binary spec section ordering (note `tag` 13 precedes `global` 6, `dataCount` 12 precedes `code` 10). */
+    private fun canonicalSectionOrder(sectionId: Int): Int = when (sectionId) {
+        1 -> 10
+        2 -> 20
+        3 -> 30
+        4 -> 40
+        5 -> 50
+        13 -> 55
+        6 -> 60
+        7 -> 70
+        8 -> 80
+        9 -> 90
+        12 -> 95
+        10 -> 100
+        11 -> 110
+        Int.MAX_VALUE -> Int.MAX_VALUE
+        else -> sectionId * 10
     }
 
     private fun writeExportSection(output: ByteArrayOutputStream, entries: List<ByteArray>) {

@@ -1,0 +1,419 @@
+package com.xalitoria.k2wasm.core
+
+import java.io.ByteArrayOutputStream
+import java.nio.file.Files
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class WasmCoreEdgeCaseTest {
+    private fun module(block: ModuleBuilder.() -> Unit): ByteArray =
+        ModuleBuilder().apply(block).build()
+
+    private class ModuleBuilder {
+        private val out = ByteArrayOutputStream().apply {
+            write(byteArrayOf(0x00, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00))
+        }
+
+        fun section(id: Int, vararg body: Int) {
+            out.write(id)
+            writeUleb(out, body.size)
+            for (b in body) out.write(b and 0xFF)
+        }
+
+        fun custom(name: String, vararg payload: Int) {
+            val bytes = name(name) + payload
+            section(0, *bytes)
+        }
+
+        fun name(s: String): IntArray = intArrayOf(s.length) + s.encodeToByteArray().map { it.toInt() and 0xFF }
+
+        fun build(): ByteArray = out.toByteArray()
+
+        private fun writeUleb(stream: ByteArrayOutputStream, value: Int) {
+            var rem = value
+            do {
+                var byte = rem and 0x7F
+                rem = rem ushr 7
+                if (rem != 0) byte = byte or 0x80
+                stream.write(byte)
+            } while (rem != 0)
+        }
+    }
+
+    @Test
+    fun `convertStartToInitialize preserves canonical order when tag section 13 is present`() {
+        val wasm = module {
+            // Type 0: () -> ()
+            section(1, 1, 0x60, 0, 0)
+            // Func 0: type 0
+            section(3, 1, 0)
+            // Tag 0 (section 13): attribute=0, type=0 (no export section 7 yet!)
+            section(13, 1, 0x00, 0)
+            // Start: func 0
+            section(8, 0)
+            // Code: empty body
+            section(10, 1, 2, 0x00, 0x0B)
+        }
+
+        val converted = WasmStripper.convertStartToInitialize(wasm)
+        val stats = WasmBinaryInspector.inspect(converted)
+        val sectionIds = stats.sections.map { it.id }
+        assertTrue(sectionIds.indexOf(13) < sectionIds.indexOf(7), "Expected tag (13) before export (7): $sectionIds")
+        assertFalse(stats.hasStartSection)
+        assertTrue(stats.exports.any { it.name == "_initialize" && it.signature == "() -> ()" })
+
+        val verified = ChasmVerifier.verify(converted)
+        assertTrue(verified.ok, "errors=${verified.errors}")
+        assertEquals(true, verified.initOutcome?.ok)
+    }
+
+    @Test
+    fun `ensureExportedEmptyFunction handles bare header, tag section, memory-only, and rec-group types`() {
+        // 1. Bare 8-byte module header with zero sections.
+        val bare = byteArrayOf(0x00, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00)
+        val bareInit = WasmStripper.ensureExportedEmptyFunction(bare)
+        val bareStats = WasmBinaryInspector.inspect(bareInit)
+        assertEquals(listOf(1, 3, 7, 10), bareStats.sections.map { it.id })
+        assertTrue(bareStats.exports.any { it.name == "_initialize" && it.signature == "() -> ()" })
+        assertTrue(ChasmVerifier.verify(bareInit).ok)
+
+        // 2. Module with tag (13) and no export (7) — export must be inserted AFTER tag.
+        val withTag = module {
+            section(1, 1, 0x60, 0, 0)
+            section(13, 1, 0x00, 0)
+        }
+        val tagInit = WasmStripper.ensureExportedEmptyFunction(withTag)
+        val tagIds = WasmBinaryInspector.inspect(tagInit).sections.map { it.id }
+        assertEquals(listOf(1, 3, 13, 7, 10), tagIds)
+        assertTrue(ChasmVerifier.verify(tagInit).ok)
+
+        // 3. Module with only memory section (5).
+        val memOnly = module {
+            section(5, 1, 0x00, 0)
+        }
+        val memInit = WasmStripper.ensureExportedEmptyFunction(memOnly)
+        assertEquals(listOf(1, 3, 5, 7, 10), WasmBinaryInspector.inspect(memInit).sections.map { it.id })
+        assertTrue(ChasmVerifier.verify(memInit).ok)
+
+        // 4. Module with () -> () inside a multi-type rec group (must NOT reuse it; must append standalone type).
+        val withRec = module {
+            // 1 rec entry containing 2 subtypes: (array i64), (func () -> ())
+            section(1, 1, 0x4E, 2, 0x5E, 0x7E, 0x00, 0x60, 0, 0)
+            section(3, 1, 1)
+            section(7, 1, *name("in_rec"), 0x00, 0)
+            section(10, 1, 2, 0x00, 0x0B)
+        }
+        val recInit = WasmStripper.ensureExportedEmptyFunction(withRec)
+        val recVerified = ChasmVerifier.verify(recInit)
+        assertTrue(recVerified.ok, "errors=${recVerified.errors}")
+        assertTrue(WasmBinaryInspector.inspect(recInit).exports.any { it.name == "_initialize" && it.signature == "() -> ()" })
+    }
+
+    @Test
+    fun `pruneDeadInitStringTable refuses to prune when start or data segment is potentially live`() {
+        fun base(
+            exportStart: Boolean = false,
+            twoDataSegments: Boolean = false,
+            activeData: Boolean = false,
+            otherBodyExtra: IntArray = intArrayOf(),
+            nonzeroOffset: Boolean = false,
+            globalHasOpcode: Boolean = false,
+            elementHasOpcode: Boolean = false,
+        ): ByteArray = module {
+            // Type 0: () -> (), Type 1: array i64
+            section(1, 2, 0x60, 0, 0, 0x5E, 0x7E, 0x00)
+            // Func 0: other, Func 1: start
+            section(3, 2, 0, 0)
+            if (activeData) section(5, 1, 0x00, 1)
+            if (globalHasOpcode) {
+                // Global 0: (ref 1) = array.new_data 1 0 (invalid as const, only testing conservative byte guard)
+                section(6, 1, 0x7F, 0x00, 0x41, 0x00, 0xFB, 0x09, 0x0B)
+            }
+            if (exportStart) {
+                section(7, 1, *name("s"), 0x00, 1)
+            } else {
+                section(7, 1, *name("o"), 0x00, 0)
+            }
+            section(8, 1)
+            if (elementHasOpcode) {
+                // Element section (9) containing conservative opcode guard bytes.
+                section(9, 1, 0x01, 0x00, 0x01, 0xFB, 0x09)
+            }
+            section(12, if (twoDataSegments) 2 else 1)
+            val otherBody = intArrayOf(0x00) + otherBodyExtra + intArrayOf(0x0B)
+            val startBody = intArrayOf(
+                0x00,
+                0x41, if (nonzeroOffset) 1 else 0,
+                0x41, 1,
+                0xFB, 0x09, 1, 0,
+                0x1A,
+                0x0B,
+            )
+            section(10, 2, otherBody.size, *otherBody, startBody.size, *startBody)
+            if (twoDataSegments) {
+                section(11, 2, 0x01, 8, *IntArray(8), 0x01, 8, *IntArray(8))
+            } else if (activeData) {
+                section(11, 1, 0x00, 0x41, 0, 0x0B, 8, *IntArray(8))
+            } else {
+                section(11, 1, 0x01, 8, *IntArray(8))
+            }
+        }
+
+        val clean = base()
+        assertFalse(clean.contentEquals(WasmStripper.pruneDeadInitStringTable(clean)), "Expected clean dead loader to prune")
+
+        for (case in listOf(
+            "exportStart" to base(exportStart = true),
+            "twoDataSegments" to base(twoDataSegments = true),
+            "activeData" to base(activeData = true),
+            "otherArrayNewData" to base(otherBodyExtra = intArrayOf(0x41, 0, 0x41, 1, 0xFB, 0x09, 1, 0, 0x1A)),
+            "otherDataDrop" to base(otherBodyExtra = intArrayOf(0xFC, 0x09, 0)),
+            "nonzeroOffset" to base(nonzeroOffset = true),
+            "globalHasOpcode" to base(globalHasOpcode = true),
+            "elementHasOpcode" to base(elementHasOpcode = true),
+        )) {
+            assertTrue(
+                case.second.contentEquals(WasmStripper.pruneDeadInitStringTable(case.second)),
+                "Case '${case.first}' must NOT be pruned",
+            )
+        }
+    }
+
+    @Test
+    fun `stripCustomSections respects preserveNames and dropExports removes empty section 7`() {
+        val wasm = module {
+            section(1, 1, 0x60, 0, 0)
+            section(3, 1, 0)
+            section(7, 1, *name("only"), 0x00, 0)
+            section(10, 1, 2, 0x00, 0x0B)
+            custom("keep_me", 1, 2, 3)
+            custom("drop_me", 4, 5)
+        }
+        assertTrue(wasm.contentEquals(WasmStripper.stripCustomSections(wasm, keepAllCustom = true)))
+
+        val preserved = WasmStripper.stripCustomSections(wasm, preserveNames = setOf("keep_me"))
+        val pStats = WasmBinaryInspector.inspect(preserved)
+        assertEquals(listOf("custom:keep_me"), pStats.customSections.map { it.name })
+
+        val noExports = WasmStripper.dropExports(preserved, setOf("only"))
+        val neStats = WasmBinaryInspector.inspect(noExports)
+        assertTrue(neStats.exports.isEmpty())
+        assertFalse(neStats.sections.any { it.id == 7 })
+        assertTrue(ChasmVerifier.verify(noExports).ok)
+    }
+
+    @Test
+    fun `ChasmVerifier handles typed values, traps, mismatches, proc_exit, unbound imports, and memory write clamping`() {
+        // Module with i64, f32, f64 identity exports + trap export + host import env.ext()->i32.
+        val wasm = module {
+            section(
+                1, 5,
+                0x60, 1, 0x7E, 1, 0x7E, // 0: i64 -> i64
+                0x60, 1, 0x7D, 1, 0x7D, // 1: f32 -> f32
+                0x60, 1, 0x7C, 1, 0x7C, // 2: f64 -> f64
+                0x60, 0, 0, // 3: () -> ()
+                0x60, 0, 1, 0x7F, // 4: () -> i32
+            )
+            section(2, 1, *name("env"), *name("ext"), 0x00, 4)
+            section(3, 5, 0, 1, 2, 3, 4)
+            section(
+                7, 5,
+                *name("id64"), 0x00, 1,
+                *name("idf32"), 0x00, 2,
+                *name("idf64"), 0x00, 3,
+                *name("boom"), 0x00, 4,
+                *name("call_ext"), 0x00, 5,
+            )
+            val idBody = intArrayOf(0x00, 0x20, 0x00, 0x0B)
+            val boomBody = intArrayOf(0x00, 0x00, 0x0B) // unreachable
+            val extBody = intArrayOf(0x00, 0x10, 0x00, 0x0B)
+            section(
+                10, 5,
+                idBody.size, *idBody,
+                idBody.size, *idBody,
+                idBody.size, *idBody,
+                boomBody.size, *boomBody,
+                extBody.size, *extBody,
+            )
+        }
+
+        val ok = ChasmVerifier.verify(
+            wasmBytes = wasm,
+            autoStubHostImports = false,
+            mockI32Returns = mapOf("env.ext" to 99),
+            smokeCalls = listOf(
+                SmokeCallSpec("id64", wasmArgs = listOf(WasmValue.I64(Long.MIN_VALUE)), expectedValue = WasmValue.I64(Long.MIN_VALUE)),
+                SmokeCallSpec("idf32", wasmArgs = listOf(WasmValue.F32(-0.0f)), expectedValue = WasmValue.F32(-0.0f)),
+                SmokeCallSpec("idf64", wasmArgs = listOf(WasmValue.F64(Double.NaN)), expectedValue = WasmValue.F64(Double.NaN)),
+                SmokeCallSpec("boom", expectTrap = true),
+                SmokeCallSpec("call_ext", expectedI32 = 99),
+            ),
+        )
+        assertTrue(ok.ok, "errors=${ok.errors}")
+        assertTrue(ok.callOutcomes[3].trappedAsExpected)
+        assertNull(ok.callOutcomes[3].error)
+        assertTrue(ok.callOutcomes.all { it.ok })
+
+        // Return mismatch must mark SmokeCallOutcome.ok = false (not leave it true).
+        val mismatch = ChasmVerifier.verify(
+            wasmBytes = wasm,
+            mockI32Returns = mapOf("env.ext" to 5),
+            smokeCalls = listOf(
+                SmokeCallSpec("call_ext", expectedI32 = 6),
+                SmokeCallSpec("call_ext", expectTrap = true),
+                SmokeCallSpec("idf32", wasmArgs = listOf(WasmValue.F32(-0.0f)), expectedValue = WasmValue.F32(0.0f)),
+            ),
+        )
+        assertFalse(mismatch.ok)
+        assertFalse(mismatch.callOutcomes[0].ok)
+        assertNotNull(mismatch.callOutcomes[0].error)
+        assertFalse(mismatch.callOutcomes[1].ok)
+        assertFalse(mismatch.callOutcomes[1].trappedAsExpected)
+        assertFalse(mismatch.callOutcomes[2].ok)
+
+        // Unbound import with autoStubHostImports = false fails cleanly.
+        val unbound = ChasmVerifier.verify(wasmBytes = wasm, autoStubHostImports = false)
+        assertFalse(unbound.ok)
+        assertTrue(unbound.errors.any { it.contains("Unbound host import 'env.ext'") })
+
+        // Invalid bytes / invalid body.
+        val badMagic = ChasmVerifier.verify(byteArrayOf(1, 2, 3))
+        assertFalse(badMagic.decoded)
+        assertFalse(badMagic.ok)
+        val badBody = module {
+            section(1, 1, 0x60, 0, 1, 0x7F)
+            section(3, 1, 0)
+            section(10, 1, 2, 0x00, 0x0B) // missing i32 result on stack
+        }
+        val badVal = ChasmVerifier.verify(badBody)
+        assertTrue(badVal.decoded)
+        assertFalse(badVal.validated)
+        assertFalse(badVal.ok)
+
+        // proc_exit(0) ok, proc_exit(3) fails.
+        val procExit = module {
+            section(1, 1, 0x60, 1, 0x7F, 0)
+            section(2, 1, *name("wasi_snapshot_preview1"), *name("proc_exit"), 0x00, 0)
+            section(3, 1, 0)
+            section(7, 1, *name("exit"), 0x00, 1)
+            val body = intArrayOf(0x00, 0x20, 0x00, 0x10, 0x00, 0x0B)
+            section(10, 1, body.size, *body)
+        }
+        val exit0 = ChasmVerifier.verify(procExit, smokeCalls = listOf(SmokeCallSpec("exit", intArgs = listOf(0), expectedI32 = 0)))
+        assertTrue(exit0.ok, "errors=${exit0.errors}")
+        val exit3 = ChasmVerifier.verify(procExit, smokeCalls = listOf(SmokeCallSpec("exit", intArgs = listOf(3))))
+        assertFalse(exit3.ok)
+        assertTrue(exit3.errors.any { it.contains("proc_exit(3)") })
+
+        // MockMemoryWrite: clamping by cap, custom ptrParamIndex, returnI32 override, and last-entry repeat.
+        val memMod = module {
+            // 0: (tag:i32, ptr:i32, cap:i32) -> i32, 1: (cap:i32) -> i32, 2: () -> i32
+            section(1, 3, 0x60, 3, 0x7F, 0x7F, 0x7F, 1, 0x7F, 0x60, 1, 0x7F, 1, 0x7F, 0x60, 0, 1, 0x7F)
+            section(2, 1, *name("env"), *name("fill"), 0x00, 0)
+            section(3, 2, 1, 2)
+            section(5, 1, 0x00, 1)
+            section(7, 3, *name("memory"), 0x02, 0x00, *name("do_fill"), 0x00, 1, *name("read_word"), 0x00, 2)
+            val fillBody = intArrayOf(0x00, 0x41, 0x01, 0x41, 0x00, 0x20, 0x00, 0x10, 0x00, 0x0B)
+            val readBody = intArrayOf(0x00, 0x41, 0x00, 0x28, 0x02, 0x00, 0x0B)
+            section(10, 2, fillBody.size, *fillBody, readBody.size, *readBody)
+        }
+        val clampRes = ChasmVerifier.verify(
+            wasmBytes = memMod,
+            mockMemoryWrites = listOf(
+                MockMemoryWrite("env.fill", byteArrayOf(0x11, 0x22, 0x33, 0x44), ptrParamIndex = 1, capParamIndex = 2),
+                MockMemoryWrite("env.fill", byteArrayOf(0xAA.toByte(), 0xBB.toByte()), ptrParamIndex = 1, capParamIndex = null, returnI32 = 777),
+            ),
+            smokeCalls = listOf(
+                SmokeCallSpec("do_fill", intArgs = listOf(2), expectedI32 = 2), // clamped to 2 bytes
+                SmokeCallSpec("read_word", expectedI32 = 0x0000_2211),
+                SmokeCallSpec("do_fill", intArgs = listOf(1), expectedI32 = 777), // capParamIndex=null -> writes both bytes, returns 777
+                SmokeCallSpec("read_word", expectedI32 = 0x0000_BBAA),
+                SmokeCallSpec("do_fill", intArgs = listOf(1), expectedI32 = 777), // repeats last entry
+            ),
+        )
+        assertTrue(clampRes.ok, "errors=${clampRes.errors}")
+    }
+
+    @Test
+    fun `WasmBinaryInspector rejects corrupt headers, parses target_features and symbol maps`() {
+        assertFailsWith<IllegalArgumentException> { WasmBinaryInspector.inspect(byteArrayOf(0, 1, 2)) }
+        assertFailsWith<IllegalArgumentException> { WasmBinaryInspector.inspect(byteArrayOf(0, 0, 0, 0, 1, 0, 0, 0)) }
+        assertFailsWith<IllegalArgumentException> { WasmBinaryInspector.inspect(byteArrayOf(0x00, 0x61, 0x73, 0x6D, 2, 0, 0, 0)) }
+        assertFailsWith<IllegalArgumentException> {
+            WasmBinaryInspector.inspect(byteArrayOf(0x00, 0x61, 0x73, 0x6D, 1, 0, 0, 0, 1, 10, 0))
+        }
+
+        val withFeatures = module {
+            custom("target_features", 2, '+'.code, 4, 's'.code, 'i'.code, 'm'.code, 'd'.code, '-'.code, 3, 'a'.code, 't'.code, 'o'.code)
+        }
+        val stats = WasmBinaryInspector.inspect(withFeatures)
+        assertTrue("simd" in stats.detectedFeatures())
+        assertFalse("ato" in stats.detectedFeatures())
+
+        val symFile = Files.createTempFile("k2wasm-sym", ".sym").toFile()
+        try {
+            symFile.writeText("\n0:pkg.fn:with:colon\nbadline\nnotanint:foo\n2:\n3: cleanName \n")
+            val map = WasmBinaryInspector.parseSymbolMap(symFile)
+            assertEquals(mapOf(0 to "pkg.fn:with:colon", 3 to "cleanName"), map)
+        } finally {
+            symFile.delete()
+        }
+    }
+
+    @Test
+    fun `MiniJson parses escapes and numbers and rejects malformed input`() {
+        val tricky = "line1\nline2\t\"quoted\"\\slash\b\u000C\r\u0007café"
+        val json = """{"s": ${MiniJson.quote(tricky)}, "u": "\u0041\/", "n": -42, "f": 1.5e2, "b": true, "z": null, "a": [1, {}]}"""
+        val parsed = MiniJson.parseObject(json)
+        assertEquals(tricky, parsed["s"])
+        assertEquals("A/", parsed["u"])
+        assertEquals(-42L, parsed["n"])
+        assertEquals(150.0, parsed["f"])
+        assertEquals(true, parsed["b"])
+        assertNull(parsed["z"])
+        assertEquals(listOf(1L, emptyMap<String, Any?>()), parsed["a"])
+
+        for (bad in listOf("", "[]", "{}", "{\"a\": 1} trailing", "{\"a\": \"unterminated", "{\"a\": \"\\x\"}", "{\"a\": tru}")) {
+            if (bad == "{}") {
+                assertEquals(emptyMap(), MiniJson.parseObject(bad))
+            } else {
+                assertFailsWith<IllegalArgumentException>("Expected failure for: $bad") { MiniJson.parseObject(bad) }
+            }
+        }
+    }
+
+    @Test
+    fun `WasmContract relaxedForDebug respects explicit forbiddenImportModules and profile aliases parse`() {
+        assertEquals(OptimizationProfile.DEBUG, OptimizationProfile.parse("dev"))
+        assertEquals(OptimizationProfile.BALANCED, OptimizationProfile.parse("Os"))
+        assertEquals(OptimizationProfile.FAST, OptimizationProfile.parse("O3"))
+        assertEquals(OptimizationProfile.TINY, OptimizationProfile.parse("Oz"))
+        assertEquals(OptimizationProfile.ULTRA_TINY, OptimizationProfile.parse("ultra_tiny"))
+        assertFailsWith<IllegalArgumentException> { OptimizationProfile.parse("turbo") }
+
+        assertEquals(WasmRuntimeTarget.CHASM, WasmRuntimeTarget.parse("chasm-2.5"))
+        assertEquals(WasmRuntimeTarget.WASMTIME, WasmRuntimeTarget.parse("wasmtime"))
+        assertEquals(WasmRuntimeTarget.PORTABLE_WASM_3, WasmRuntimeTarget.parse("portable"))
+        assertEquals(WasmRuntimeTarget.CONSERVATIVE_GC, WasmRuntimeTarget.parse("conservative_gc"))
+        assertFailsWith<IllegalArgumentException> { WasmRuntimeTarget.parse("v8") }
+
+        val tiny = ResolvedOptimizationSettings(OptimizationProfile.TINY, WasmRuntimeTarget.CHASM)
+        assertFalse(tiny.trapsNeverHappen, "trapsNeverHappen must be disabled when useTrapsInsteadOfExceptions=true")
+
+        val noWasi = WasmContract(
+            allowedImports = mapOf("env" to setOf("ping")),
+            forbiddenImportModules = setOf("wasi_snapshot_preview1"),
+            forbidCustomSections = true,
+            maxCompressedBytes = 100,
+        )
+        val (relaxed, notes) = noWasi.relaxedForDebug()
+        assertFalse("wasi_snapshot_preview1" in relaxed.allowedImports)
+        assertTrue("forbidCustomSections" in notes)
+        assertTrue("maxCompressedBytes" in notes)
+    }
+}

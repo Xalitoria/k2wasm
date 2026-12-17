@@ -4,6 +4,7 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 
 class ScratchBufferTest {
     @Test
@@ -95,6 +96,160 @@ class ScratchBufferTest {
                 repeat(6) { cursor.writeByte(0x80.toByte()) }
                 cursor.reset()
                 assertFailsWith<IllegalArgumentException> { cursor.readVarInt() }
+            }
+        }
+    }
+
+    @Test
+    fun `enforces ScratchCursor sub-slice limits and constructor bounds`(): Unit = withScratchBuffer(capacityBytes = 64) { buffer ->
+        for (i in 0 until 64) buffer.putByte(i, (i + 1).toByte())
+
+        assertFailsWith<IndexOutOfBoundsException> { ScratchCursor(buffer, startOffset = -1, limitOffset = 8) }
+        assertFailsWith<IndexOutOfBoundsException> { ScratchCursor(buffer, startOffset = 10, limitOffset = 8) }
+        assertFailsWith<IndexOutOfBoundsException> { ScratchCursor(buffer, startOffset = 0, limitOffset = 65) }
+
+        buffer.withCursor(startOffset = 8, limitOffset = 16) { cursor ->
+            assertEquals(8, cursor.remaining)
+            assertFailsWith<IndexOutOfBoundsException> { cursor.reset(7) }
+            assertFailsWith<IndexOutOfBoundsException> { cursor.reset(17) }
+            assertFailsWith<IndexOutOfBoundsException> { cursor.skip(-1) }
+            assertFailsWith<IndexOutOfBoundsException> { cursor.skip(9) }
+
+            cursor.skip(5) // 3 bytes remaining inside [8, 16)
+            assertFailsWith<IndexOutOfBoundsException> { cursor.readIntLe() }
+            assertFailsWith<IndexOutOfBoundsException> { cursor.readFloatLe() }
+            assertFailsWith<IndexOutOfBoundsException> { cursor.readLongLe() }
+            assertFailsWith<IndexOutOfBoundsException> { cursor.readDoubleLe() }
+            assertFailsWith<IndexOutOfBoundsException> { cursor.writeIntLe(0x7F7F_7F7F) }
+            assertFailsWith<IndexOutOfBoundsException> { cursor.writeFloatLe(1f) }
+            assertFailsWith<IndexOutOfBoundsException> { cursor.writeLongLe(1L) }
+            assertFailsWith<IndexOutOfBoundsException> { cursor.writeDoubleLe(1.0) }
+            assertFailsWith<IndexOutOfBoundsException> { cursor.readBytes(ByteArray(4)) }
+            assertFailsWith<IndexOutOfBoundsException> { cursor.writeBytes(ByteArray(4)) }
+            assertFailsWith<IndexOutOfBoundsException> { cursor.readUtf8(4) }
+            assertFailsWith<IndexOutOfBoundsException> { cursor.writeUtf8("abcd") }
+
+            cursor.skip(2) // 1 byte remaining
+            assertFailsWith<IndexOutOfBoundsException> { cursor.readShortLe() }
+            assertFailsWith<IndexOutOfBoundsException> { cursor.writeShortLe(1) }
+            assertEquals(16.toByte(), cursor.readByte())
+            assertEquals(0, cursor.remaining)
+            assertFailsWith<IndexOutOfBoundsException> { cursor.readByte() }
+            assertFailsWith<IndexOutOfBoundsException> { cursor.writeByte(0) }
+        }
+        // Bytes outside [8, 16) were never modified.
+        assertEquals(8.toByte(), buffer.getByte(7))
+        assertEquals(17.toByte(), buffer.getByte(16))
+
+        // Truncated VarInt hitting limitOffset throws IndexOutOfBoundsException.
+        buffer.withCursor(startOffset = 20, limitOffset = 22) { cursor ->
+            cursor.writeByte(0x80.toByte())
+            cursor.writeByte(0x80.toByte())
+            cursor.reset()
+            assertFailsWith<IndexOutOfBoundsException> { cursor.readVarInt() }
+        }
+    }
+
+    @Test
+    fun `handles zero capacity, unaligned reads, IEEE-754 specials, UTF-8 edge cases, nesting, and large buffers`() {
+        withScratchBuffer(capacityBytes = 0) { empty ->
+            assertEquals(0, empty.capacityBytes)
+            assertEquals(empty.baseAddress, empty.addressAt(0))
+            assertEquals(empty.baseAddress, empty.sliceAddress(0, 0))
+            assertEquals(0, empty.writeUtf8(0, ""))
+            assertEquals("", empty.readUtf8(0, 0))
+            empty.clear(0, 0)
+            assertFailsWith<IndexOutOfBoundsException> { empty.getByte(0) }
+            assertFailsWith<IndexOutOfBoundsException> { empty.addressAt(1) }
+            assertFailsWith<IndexOutOfBoundsException> { empty.writeUtf8(0, "a") }
+        }
+
+        withScratchBuffer(capacityBytes = 128) { outer ->
+            // Unaligned primitive round-trips + overflow-safe bounds checks.
+            outer.putShortLe(1, Short.MIN_VALUE)
+            outer.putIntLe(3, Int.MIN_VALUE)
+            outer.putLongLe(7, Long.MIN_VALUE)
+            outer.putFloatLe(15, -0.0f)
+            outer.putDoubleLe(19, Double.NEGATIVE_INFINITY)
+            outer.putFloatLe(27, Float.NaN)
+            outer.putDoubleLe(31, Double.NaN)
+            outer.putDoubleLe(39, Double.POSITIVE_INFINITY)
+
+            assertEquals(Short.MIN_VALUE, outer.getShortLe(1))
+            assertEquals(Int.MIN_VALUE, outer.getIntLe(3))
+            assertEquals(Long.MIN_VALUE, outer.getLongLe(7))
+            assertEquals((-0.0f).toRawBits(), outer.getFloatLe(15).toRawBits())
+            assertEquals(Double.NEGATIVE_INFINITY, outer.getDoubleLe(19))
+            assertTrue(outer.getFloatLe(27).isNaN())
+            assertTrue(outer.getDoubleLe(31).isNaN())
+            assertEquals(Double.POSITIVE_INFINITY, outer.getDoubleLe(39))
+
+            assertFailsWith<IndexOutOfBoundsException> { outer.sliceAddress(Int.MAX_VALUE, 1) }
+            assertFailsWith<IndexOutOfBoundsException> { outer.sliceAddress(1, Int.MAX_VALUE) }
+            assertFailsWith<IndexOutOfBoundsException> { outer.sliceAddress(-1, 1) }
+            assertFailsWith<IndexOutOfBoundsException> { outer.writeBytes(0, byteArrayOf(1, 2), sourceOffset = 1, length = 2) }
+            assertFailsWith<IndexOutOfBoundsException> { outer.readBytes(0, ByteArray(2), destinationOffset = 2, length = 1) }
+
+            // Multi-byte UTF-8 including 3-byte CJK, 4-byte surrogate pair, and lone surrogate -> U+FFFD.
+            val text = "Aé€日本語\uD834\uDD1E"
+            val written = outer.writeUtf8(50, text)
+            assertEquals(1 + 2 + 3 + 9 + 4, written)
+            assertEquals(text, outer.readUtf8(50, written))
+
+            val loneLen = outer.writeUtf8(80, "\uD800x\uDC00")
+            assertEquals(7, loneLen)
+            assertEquals("\uFFFDx\uFFFD", outer.readUtf8(80, loneLen))
+
+            // Multi-byte UTF-8 overflow leaves cursor position untouched.
+            outer.withCursor(startOffset = 90, limitOffset = 92) { cursor ->
+                assertFailsWith<IndexOutOfBoundsException> { cursor.writeUtf8("€") }
+                assertEquals(90, cursor.position)
+            }
+
+            // Nested re-entrant scratch buffer must not clobber outer contents.
+            withScratchBuffer(capacityBytes = 64) { inner ->
+                inner.putIntLe(0, 0x1234_5678)
+                inner.putIntLe(60, 0x7654_3210)
+                assertEquals(0x1234_5678, inner.getIntLe(0))
+                assertEquals(0x7654_3210, inner.getIntLe(60))
+            }
+            assertEquals(Int.MIN_VALUE, outer.getIntLe(3))
+            assertEquals(text, outer.readUtf8(50, written))
+        }
+
+        // Large buffer (> 1 Wasm 64 KiB page) to exercise memory growth.
+        withScratchBuffer(capacityBytes = 131_072) { large ->
+            large.putLongLe(0, 0x0102_0304_0506_0708L)
+            large.putLongLe(131_064, 0x1112_1314_1516_1718L)
+            assertEquals(0x0102_0304_0506_0708L, large.getLongLe(0))
+            assertEquals(0x1112_1314_1516_1718L, large.getLongLe(131_064))
+            assertFailsWith<IndexOutOfBoundsException> { large.getByte(131_072) }
+        }
+    }
+
+    @Test
+    fun `round trips all VarInt encoding width boundaries`() = withScratchBuffer(capacityBytes = 128) { buffer ->
+        val cases = listOf(
+            0 to 1,
+            127 to 1,
+            128 to 2,
+            16_383 to 2,
+            16_384 to 3,
+            2_097_151 to 3,
+            2_097_152 to 4,
+            268_435_455 to 4,
+            268_435_456 to 5,
+            Int.MAX_VALUE to 5,
+            Int.MIN_VALUE to 5,
+            -1 to 5,
+        )
+        buffer.withCursor { cursor ->
+            for ((value, expectedWidth) in cases) {
+                assertEquals(expectedWidth, cursor.writeVarInt(value), "width for $value")
+            }
+            cursor.reset()
+            for ((value, _) in cases) {
+                assertEquals(value, cursor.readVarInt(), "round-trip for $value")
             }
         }
     }

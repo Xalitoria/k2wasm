@@ -349,18 +349,23 @@ object ChasmVerifier {
                     errors.add("Smoke call '${spec.exportName}($argsDisplay)' failed: ${rawOutcome.error}")
                     rawOutcome
                 } else {
+                    val callErrors = mutableListOf<String>()
                     val expected = spec.effectiveExpected()
                     if (expected != null && rawOutcome.returnDisplay != expected.format()) {
-                        errors.add(
-                            "Smoke call '${spec.exportName}($argsDisplay)' returned ${rawOutcome.returnDisplay ?: "void"}, expected ${expected.format()}.",
-                        )
+                        val detail = "returned ${rawOutcome.returnDisplay ?: "void"}, expected ${expected.format()}."
+                        callErrors.add(detail)
+                        errors.add("Smoke call '${spec.exportName}($argsDisplay)' $detail")
                     }
                     if (effectiveMaxFuel != null && rawOutcome.fuelConsumed > effectiveMaxFuel) {
-                        errors.add(
-                            "Smoke call '${spec.exportName}($argsDisplay)' consumed ${rawOutcome.fuelConsumed} fuel, exceeding budget of $effectiveMaxFuel.",
-                        )
+                        val detail = "consumed ${rawOutcome.fuelConsumed} fuel, exceeding budget of $effectiveMaxFuel."
+                        callErrors.add(detail)
+                        errors.add("Smoke call '${spec.exportName}($argsDisplay)' $detail")
                     }
-                    rawOutcome
+                    if (callErrors.isEmpty()) {
+                        rawOutcome
+                    } else {
+                        rawOutcome.copy(ok = false, error = callErrors.joinToString(" "))
+                    }
                 }
                 callOutcomes.add(finalOutcome)
             }
