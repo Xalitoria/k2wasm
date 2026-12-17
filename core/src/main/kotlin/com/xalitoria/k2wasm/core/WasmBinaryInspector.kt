@@ -5,9 +5,14 @@ import io.github.charlietap.chasm.embedding.shapes.ChasmResult
 import io.github.charlietap.chasm.embedding.shapes.ExportDefinition
 import io.github.charlietap.chasm.embedding.shapes.ImportDefinition
 import io.github.charlietap.chasm.runtime.type.ExternalType
+import io.github.charlietap.chasm.type.AbstractHeapType
 import io.github.charlietap.chasm.type.AddressType
+import io.github.charlietap.chasm.type.ConcreteHeapType
 import io.github.charlietap.chasm.type.FunctionType
+import io.github.charlietap.chasm.type.HeapType
+import io.github.charlietap.chasm.type.Mutability
 import io.github.charlietap.chasm.type.NumberType
+import io.github.charlietap.chasm.type.ReferenceType
 import io.github.charlietap.chasm.type.SharedStatus
 import io.github.charlietap.chasm.type.ValueType
 import java.io.ByteArrayOutputStream
@@ -16,15 +21,31 @@ import java.security.MessageDigest
 import java.util.zip.Deflater
 import java.util.zip.GZIPOutputStream
 
-enum class WasmEntityKind(val label: String) {
+public enum class WasmEntityKind(public val label: String) {
     FUNCTION("func"),
     TABLE("table"),
     MEMORY("memory"),
     GLOBAL("global"),
     TAG("tag"),
+    ;
+
+    public companion object {
+        /** Parses a kind label or enum name (accepting `"*"` or `"any"` as `null` / wildcard). */
+        public fun parseOrWildcard(raw: String): WasmEntityKind? = when (raw.trim().lowercase()) {
+            "*", "any" -> null
+            "func", "function" -> FUNCTION
+            "table" -> TABLE
+            "mem", "memory" -> MEMORY
+            "global" -> GLOBAL
+            "tag" -> TAG
+            else -> throw IllegalArgumentException(
+                "Unknown Wasm entity kind '$raw' (expected: func | table | memory | global | tag | *).",
+            )
+        }
+    }
 }
 
-data class WasmImportInfo(
+public data class WasmImportInfo(
     val moduleName: String,
     val name: String,
     val kind: WasmEntityKind,
@@ -33,39 +54,40 @@ data class WasmImportInfo(
     val qualifiedName: String get() = "$moduleName.$name"
 }
 
-data class WasmExportInfo(
+public data class WasmExportInfo(
     val name: String,
     val kind: WasmEntityKind,
     val signature: String,
 )
 
-data class WasmMemoryInfo(
+public data class WasmMemoryInfo(
     val index: Int,
     val minPages: Long,
     val maxPages: Long?,
     val isMemory64: Boolean,
     val isShared: Boolean,
+    val imported: Boolean = false,
 )
 
-data class WasmSectionInfo(
+public data class WasmSectionInfo(
     val id: Int,
     val name: String,
     val payloadBytes: Int,
     val totalBytes: Int,
 )
 
-data class WasmFunctionSize(
+public data class WasmFunctionSize(
     val functionIndex: Int,
     val name: String?,
     val bodyBytes: Int,
 )
 
-data class WasmTargetFeature(
+public data class WasmTargetFeature(
     val prefix: Char, // '+' used, '-' disallowed, '=' required
     val name: String,
 )
 
-data class WasmModuleStats(
+public data class WasmModuleStats(
     val rawBytes: Int,
     val deflateBytes: Int,
     val gzipBytes: Int,
@@ -85,13 +107,29 @@ data class WasmModuleStats(
     val hasContinuationTypes: Boolean,
     val targetFeatures: List<WasmTargetFeature>,
     val functionSizes: List<WasmFunctionSize>,
+    /** Proposal features observed directly from types, globals, locals, and instruction opcodes. */
+    val codeFeatures: Set<String> = emptySet(),
+    /** Non-null when Chasm 2.5.0 could not decode the module (raw section-level imports/exports are still populated). */
+    val decodeError: String? = null,
+    /** `true` if any function body or global initializer contained an unrecognized opcode stopping local feature scan. */
+    val hasUnknownOpcodes: Boolean = false,
 ) {
-    fun largestFunctions(limit: Int = 15): List<WasmFunctionSize> =
+    public fun largestFunctions(limit: Int = 15): List<WasmFunctionSize> =
         functionSizes.sortedByDescending { it.bodyBytes }.take(limit)
 
-    fun detectedFeatures(): Set<String> = buildSet {
+    /**
+     * Returns canonical detected WebAssembly feature names combining `target_features` custom
+     * sections (normalized via [WasmFeatureNames.normalize]), structural metadata (types, tags,
+     * dataCount, imported and defined memories), and opcode-level scanning ([codeFeatures]).
+     */
+    public fun detectedFeatures(): Set<String> = buildSet {
         for (feature in targetFeatures) {
-            if (feature.prefix == '+' || feature.prefix == '=') add(feature.name)
+            if (feature.prefix == '+' || feature.prefix == '=') {
+                add(WasmFeatureNames.normalize(feature.name))
+            }
+        }
+        for (feature in codeFeatures) {
+            add(WasmFeatureNames.normalize(feature))
         }
         if (hasGcTypes) add("gc")
         if (tagCount > 0) add("exception-handling")
@@ -103,13 +141,13 @@ data class WasmModuleStats(
 }
 
 /** Distinguishes core WebAssembly modules (version `1`, layer `0`) from Component Model binaries (version `13`, layer `1`). */
-enum class WasmBinaryFormat {
+public enum class WasmBinaryFormat {
     CORE_MODULE,
     COMPONENT,
 }
 
 /** Section-level summary of a WebAssembly Component Model binary (`\0asm\x0d\x00\x01\x00`). */
-data class WasmComponentStats(
+public data class WasmComponentStats(
     val version: Int,
     val layer: Int,
     val rawBytes: Int,
@@ -124,16 +162,19 @@ data class WasmComponentStats(
 )
 
 /**
- * Pure-Kotlin WebAssembly 3.0 binary inspector combining exact byte-level section/function parsing
- * with Chasm 2.5.0's typed import/export decoding (avoiding heuristic opcode guessing).
+ * Pure-Kotlin WebAssembly 3.0 binary inspector combining strictly bounds-checked section, type,
+ * import/export, and opcode-level feature scanning with Chasm 2.5.0 typed import/export decoding.
+ *
+ * If Chasm fails to decode a binary (for example, a module using an unsupported proposal or invalid
+ * syntax), [WasmModuleStats.decodeError] is populated and pure-Kotlin section-level imports and
+ * exports remain available so downstream contracts never fail open.
  */
-object WasmBinaryInspector {
-    private val WASM_MAGIC: ByteArray = byteArrayOf(0x00, 0x61, 0x73, 0x6D)
-    const val CORE_MODULE_VERSION: Int = 1
-    const val COMPONENT_VERSION: Int = 0x0D
-    const val COMPONENT_LAYER: Int = 1
+public object WasmBinaryInspector {
+    public const val CORE_MODULE_VERSION: Int = WasmSectionScanner.CORE_MODULE_VERSION
+    public const val COMPONENT_VERSION: Int = WasmSectionScanner.COMPONENT_VERSION
+    public const val COMPONENT_LAYER: Int = WasmSectionScanner.COMPONENT_LAYER
 
-    fun parseSymbolMap(file: File): Map<Int, String> {
+    public fun parseSymbolMap(file: File): Map<Int, String> {
         if (!file.isFile) return emptyMap()
         val result = LinkedHashMap<Int, String>()
         file.forEachLine { line ->
@@ -147,64 +188,28 @@ object WasmBinaryInspector {
     }
 
     /** Reads the 8-byte `\0asm` header and classifies [wasmBytes] as a core module or a WebAssembly Component. */
-    fun detectFormat(wasmBytes: ByteArray): WasmBinaryFormat {
-        val versionWord = readHeaderVersionWord(wasmBytes)
-        val version = versionWord and 0xFFFF
-        val layer = (versionWord ushr 16) and 0xFFFF
-        return when {
-            layer == 0 && version == CORE_MODULE_VERSION -> WasmBinaryFormat.CORE_MODULE
-            layer == COMPONENT_LAYER && version == COMPONENT_VERSION -> WasmBinaryFormat.COMPONENT
-            else -> throw IllegalArgumentException("Unsupported Wasm binary version $versionWord (expected 1)")
-        }
-    }
-
-    private fun readHeaderVersionWord(wasmBytes: ByteArray): Int {
-        require(wasmBytes.size >= 8) { "Wasm binary too short (${wasmBytes.size} bytes)" }
-        for (i in 0 until 4) {
-            require(wasmBytes[i] == WASM_MAGIC[i]) { "Invalid Wasm magic header (expected \\0asm)" }
-        }
-        return (wasmBytes[4].toInt() and 0xFF) or
-            ((wasmBytes[5].toInt() and 0xFF) shl 8) or
-            ((wasmBytes[6].toInt() and 0xFF) shl 16) or
-            ((wasmBytes[7].toInt() and 0xFF) shl 24)
-    }
+    public fun detectFormat(wasmBytes: ByteArray): WasmBinaryFormat = WasmSectionScanner.detectFormat(wasmBytes)
 
     /** Inspects section framing and sizes of a WebAssembly Component Model binary without external tools. */
-    fun inspectComponent(componentBytes: ByteArray): WasmComponentStats {
-        val format = detectFormat(componentBytes)
-        require(format == WasmBinaryFormat.COMPONENT) {
-            "Expected a WebAssembly Component (version 0x0001000d, layer 1), but got a core Wasm module (version 1)."
-        }
+    public fun inspectComponent(componentBytes: ByteArray): WasmComponentStats {
         val sections = mutableListOf<WasmSectionInfo>()
         val customSections = mutableListOf<WasmSectionInfo>()
         var coreModuleCount = 0
         var coreInstanceCount = 0
         var componentCount = 0
-        val reader = ByteReader(componentBytes, 8)
-        while (reader.hasRemaining()) {
-            val sectionStart = reader.position
-            val sectionId = reader.readU8()
-            val payloadSize = reader.readUleb32()
-            val payloadStart = reader.position
-            val payloadEnd = payloadStart + payloadSize
-            require(payloadEnd <= componentBytes.size) {
-                "Truncated Wasm component section id=$sectionId (needs $payloadSize bytes at $payloadStart, file size ${componentBytes.size})"
-            }
-            val totalSize = payloadEnd - sectionStart
-            if (sectionId == 0) {
-                val customName = reader.readUtf8Name(payloadEnd)
-                val info = WasmSectionInfo(0, "custom:$customName", payloadSize, totalSize)
+        WasmSectionScanner.forEachSection(componentBytes, WasmBinaryFormat.COMPONENT) { section ->
+            if (section.id == 0) {
+                val info = WasmSectionInfo(0, "custom:${section.customName.orEmpty()}", section.payloadSize, section.totalSize)
                 sections.add(info)
                 customSections.add(info)
             } else {
-                when (sectionId) {
+                when (section.id) {
                     1 -> coreModuleCount++
                     2 -> coreInstanceCount++
                     4 -> componentCount++
                 }
-                sections.add(WasmSectionInfo(sectionId, componentSectionName(sectionId), payloadSize, totalSize))
+                sections.add(WasmSectionInfo(section.id, componentSectionName(section.id), section.payloadSize, section.totalSize))
             }
-            reader.position = payloadEnd
         }
         return WasmComponentStats(
             version = COMPONENT_VERSION,
@@ -221,18 +226,22 @@ object WasmBinaryInspector {
         )
     }
 
-    fun inspect(wasmBytes: ByteArray, symbolMap: Map<Int, String> = emptyMap()): WasmModuleStats {
-        val format = detectFormat(wasmBytes)
-        require(format == WasmBinaryFormat.CORE_MODULE) {
-            "Binary is a WebAssembly Component (version 0x0001000d, layer 1), not a core Wasm module (version 1). " +
-                "Use inspectComponent() for components, or inspect/verify the core module before componentization."
-        }
-
+    public fun inspect(wasmBytes: ByteArray, symbolMap: Map<Int, String> = emptyMap()): WasmModuleStats {
         val sections = mutableListOf<WasmSectionInfo>()
         val customSections = mutableListOf<WasmSectionInfo>()
         val functionNames = mutableMapOf<Int, String>()
         val exportedFuncNames = mutableMapOf<Int, String>()
         val targetFeatures = mutableListOf<WasmTargetFeature>()
+        val codeFeatures = LinkedHashSet<String>()
+        var funcTypeSignatures: Map<Int, String> = emptyMap()
+        var simdAggregateTypes: Set<Int> = emptySet()
+        val rawImports = mutableListOf<WasmImportInfo>()
+        val allFuncSignatures = mutableListOf<String>()
+        val allTableSignatures = mutableListOf<String>()
+        val allGlobalSignatures = mutableListOf<String>()
+        val allGlobalMutable = mutableListOf<Boolean>()
+        val allTagSignatures = mutableListOf<String>()
+        val rawExports = mutableListOf<WasmExportInfo>()
         var importedFunctionCount = 0
         var definedFunctionCount = 0
         var tagCount = 0
@@ -241,76 +250,236 @@ object WasmBinaryInspector {
         var hasDataCountSection = false
         var hasGcTypes = false
         var hasContinuationTypes = false
-        val rawMemories = mutableListOf<WasmMemoryInfo>()
+        var hasUnknownOpcodes = false
+        var structuralError: String? = null
+        val allMemories = mutableListOf<WasmMemoryInfo>()
         val rawBodySizes = mutableListOf<Int>()
 
-        val reader = ByteReader(wasmBytes, 8)
-        while (reader.hasRemaining()) {
-            val sectionStart = reader.position
-            val sectionId = reader.readU8()
-            val payloadSize = reader.readUleb32()
-            val payloadStart = reader.position
-            val payloadEnd = payloadStart + payloadSize
-            require(payloadEnd <= wasmBytes.size) {
-                "Truncated Wasm section id=$sectionId (needs $payloadSize bytes at $payloadStart, file size ${wasmBytes.size})"
-            }
-            val totalSize = payloadEnd - sectionStart
-
-            if (sectionId == 0) {
-                val customName = reader.readUtf8Name(payloadEnd)
-                val info = WasmSectionInfo(
-                    id = 0,
-                    name = "custom:$customName",
-                    payloadBytes = payloadSize,
-                    totalBytes = totalSize,
-                )
+        WasmSectionScanner.validateCoreModuleFraming(wasmBytes)
+        WasmSectionScanner.forEachSection(wasmBytes, WasmBinaryFormat.CORE_MODULE) { section ->
+            if (section.id == 0) {
+                val customName = section.customName.orEmpty()
+                val info = WasmSectionInfo(0, "custom:$customName", section.payloadSize, section.totalSize)
                 sections.add(info)
                 customSections.add(info)
                 when (customName) {
-                    "name" -> parseNameSection(wasmBytes, reader.position, payloadEnd, functionNames)
-                    "target_features" -> parseTargetFeatures(wasmBytes, reader.position, payloadEnd, targetFeatures)
+                    "name" -> parseNameSection(wasmBytes, section.customPayloadStart, section.payloadEnd, functionNames)
+                    "target_features" -> parseTargetFeatures(wasmBytes, section.customPayloadStart, section.payloadEnd, targetFeatures)
                 }
             } else {
                 sections.add(
                     WasmSectionInfo(
-                        id = sectionId,
-                        name = standardSectionName(sectionId),
-                        payloadBytes = payloadSize,
-                        totalBytes = totalSize,
+                        id = section.id,
+                        name = standardSectionName(section.id),
+                        payloadBytes = section.payloadSize,
+                        totalBytes = section.totalSize,
                     ),
                 )
-                when (sectionId) {
+                val reader = ByteReader(wasmBytes, section.payloadStart, section.payloadEnd)
+                when (section.id) {
                     1 -> {
-                        val flags = inspectTypeSection(wasmBytes, payloadStart, payloadEnd)
-                        hasGcTypes = hasGcTypes || flags.hasGc
-                        hasContinuationTypes = hasContinuationTypes || flags.hasContinuation
+                        val typeInfo = WasmSectionScanner.scanTypeSection(
+                            wasmBytes,
+                            section.payloadStart,
+                            section.payloadEnd,
+                            strictUnknown = false,
+                        )
+                        hasGcTypes = hasGcTypes || typeInfo.hasGc
+                        hasContinuationTypes = hasContinuationTypes || typeInfo.hasContinuation
+                        if (typeInfo.hasSimd) codeFeatures.add("simd")
+                        codeFeatures.addAll(typeInfo.detectedFeatures)
+                        funcTypeSignatures = typeInfo.functionSignatures
+                        simdAggregateTypes = typeInfo.simdAggregateTypes
+                        if (typeInfo.incomplete && structuralError == null) {
+                            structuralError = "Type section contains an unrecognized type form"
+                        }
                     }
                     2 -> {
-                        val importCounts = countImportsAndTags(wasmBytes, payloadStart, payloadEnd)
-                        importedFunctionCount += importCounts.functions
-                        tagCount += importCounts.tags
+                        val impInfo = try {
+                            WasmSectionScanner.scanImportSection(
+                                wasmBytes,
+                                section.payloadStart,
+                                section.payloadEnd,
+                                funcTypeSignatures = funcTypeSignatures,
+                                strict = false,
+                                simdAggregateTypes = simdAggregateTypes,
+                            )
+                        } catch (e: MalformedWasmException) {
+                            if (structuralError == null) structuralError = e.message
+                            null
+                        }
+                        if (impInfo != null) {
+                            rawImports.addAll(impInfo.imports)
+                            importedFunctionCount += impInfo.functionCount
+                            tagCount += impInfo.tagCount
+                            allMemories.addAll(impInfo.importedMemories)
+                            allFuncSignatures.addAll(impInfo.importedFuncSignatures)
+                            allTableSignatures.addAll(impInfo.importedTableSignatures)
+                            allGlobalSignatures.addAll(impInfo.importedGlobalSignatures)
+                            allGlobalMutable.addAll(impInfo.importedGlobalMutable)
+                            allTagSignatures.addAll(impInfo.importedTagSignatures)
+                            if (impInfo.hasSimd) codeFeatures.add("simd")
+                            codeFeatures.addAll(impInfo.detectedFeatures)
+                        }
                     }
-                    3 -> definedFunctionCount = reader.readUleb32()
-                    5 -> parseMemorySection(wasmBytes, payloadStart, payloadEnd, rawMemories)
-                    7 -> parseExportedFuncNames(wasmBytes, payloadStart, payloadEnd, exportedFuncNames)
-                    8 -> hasStartSection = true
-                    10 -> parseCodeSectionSizes(wasmBytes, payloadStart, payloadEnd, rawBodySizes)
-                    11 -> dataSegmentCount = reader.readUleb32()
-                    12 -> hasDataCountSection = true
-                    13 -> tagCount += reader.readUleb32()
+                    3 -> {
+                        val typeIndices = WasmSectionScanner.scanFunctionSection(wasmBytes, section.payloadStart, section.payloadEnd)
+                        definedFunctionCount = typeIndices.size
+                        for (idx in typeIndices) {
+                            allFuncSignatures.add(funcTypeSignatures[idx] ?: "type#$idx")
+                        }
+                    }
+                    4 -> {
+                        try {
+                            allTableSignatures.addAll(
+                                WasmSectionScanner.scanTableSection(
+                                    wasmBytes,
+                                    section.payloadStart,
+                                    section.payloadEnd,
+                                    features = codeFeatures,
+                                    simdAggregateTypes = simdAggregateTypes,
+                                    onUnknownOpcode = { hasUnknownOpcodes = true },
+                                ),
+                            )
+                        } catch (e: MalformedWasmException) {
+                            if (structuralError == null) structuralError = e.message
+                        }
+                    }
+                    5 -> {
+                        allMemories.addAll(
+                            WasmSectionScanner.scanMemorySection(
+                                wasmBytes,
+                                section.payloadStart,
+                                section.payloadEnd,
+                                startIndex = allMemories.size,
+                            ),
+                        )
+                    }
+                    6 -> {
+                        try {
+                            allGlobalSignatures.addAll(
+                                WasmSectionScanner.scanGlobalSection(
+                                    wasmBytes,
+                                    section.payloadStart,
+                                    section.payloadEnd,
+                                    features = codeFeatures,
+                                    simdAggregateTypes = simdAggregateTypes,
+                                    outMutable = allGlobalMutable,
+                                    onUnknownOpcode = { hasUnknownOpcodes = true },
+                                ),
+                            )
+                        } catch (e: MalformedWasmException) {
+                            if (structuralError == null) structuralError = e.message
+                        }
+                    }
+                    7 -> {
+                        parseExportSection(
+                            bytes = wasmBytes,
+                            start = section.payloadStart,
+                            end = section.payloadEnd,
+                            exportedFuncNames = exportedFuncNames,
+                            outExports = rawExports,
+                            resolveSignature = { kind, index ->
+                                if (kind == WasmEntityKind.GLOBAL && allGlobalMutable.getOrNull(index) == true) {
+                                    codeFeatures.add("mutable-globals")
+                                }
+                                when (kind) {
+                                    WasmEntityKind.FUNCTION -> allFuncSignatures.getOrNull(index) ?: "func#$index"
+                                    WasmEntityKind.TABLE -> allTableSignatures.getOrNull(index) ?: "table#$index"
+                                    WasmEntityKind.MEMORY -> allMemories.getOrNull(index)?.let { mem ->
+                                        WasmSectionScanner.formatMemorySignature(
+                                            ParsedLimits(mem.minPages, mem.maxPages, mem.isMemory64, mem.isShared, false),
+                                        )
+                                    } ?: "memory#$index"
+                                    WasmEntityKind.GLOBAL -> allGlobalSignatures.getOrNull(index) ?: "global#$index"
+                                    WasmEntityKind.TAG -> allTagSignatures.getOrNull(index) ?: "tag#$index"
+                                }
+                            },
+                        )
+                    }
+                    8 -> {
+                        reader.readUleb32NonNegative("start function index")
+                        hasStartSection = true
+                    }
+                    9 -> {
+                        try {
+                            WasmSectionScanner.scanElementSection(
+                                wasmBytes,
+                                section.payloadStart,
+                                section.payloadEnd,
+                                features = codeFeatures,
+                                strict = false,
+                                simdAggregateTypes = simdAggregateTypes,
+                                onUnknownOpcode = { hasUnknownOpcodes = true },
+                            )
+                        } catch (e: MalformedWasmException) {
+                            if (structuralError == null) structuralError = e.message
+                        }
+                    }
+                    10 -> {
+                        val codeInfo = WasmSectionScanner.scanCodeSection(
+                            wasmBytes,
+                            section.payloadStart,
+                            section.payloadEnd,
+                            scanFeatures = true,
+                            simdAggregateTypes = simdAggregateTypes,
+                        )
+                        for (range in codeInfo.bodyRanges) {
+                            rawBodySizes.add(range.last - range.first + 1)
+                        }
+                        codeFeatures.addAll(codeInfo.detectedFeatures)
+                        if (codeInfo.hasUnknownOpcodes) hasUnknownOpcodes = true
+                    }
+                    11 -> {
+                        dataSegmentCount = WasmSectionScanner.scanDataSection(
+                            wasmBytes,
+                            section.payloadStart,
+                            section.payloadEnd,
+                            features = codeFeatures,
+                            simdAggregateTypes = simdAggregateTypes,
+                            onUnknownOpcode = { hasUnknownOpcodes = true },
+                        )
+                    }
+                    12 -> {
+                        reader.readUleb32NonNegative("data count")
+                        hasDataCountSection = true
+                    }
+                    13 -> {
+                        val tagSigs = WasmSectionScanner.scanTagSection(
+                            wasmBytes,
+                            section.payloadStart,
+                            section.payloadEnd,
+                            funcTypeSignatures = funcTypeSignatures,
+                        )
+                        tagCount += tagSigs.size
+                        allTagSignatures.addAll(tagSigs)
+                    }
                 }
             }
-            reader.position = payloadEnd
         }
 
-        // Decode typed imports/exports via Chasm 2.5.0 for accurate Wasm 3.0 signatures.
-        val (imports, exports) = when (val decoded = module(wasmBytes)) {
-            is ChasmResult.Success -> {
-                val mod = decoded.result
-                mod.imports.map(::toImportInfo) to mod.exports.map(::toExportInfo)
+        if (allTableSignatures.size > 1) codeFeatures.add("reference-types")
+        if (allMemories.size > 1) codeFeatures.add("multi-memory")
+
+        // Decode typed imports/exports via Chasm 2.5.0; retain raw section-level entries and expose
+        // `decodeError` on failure so contracts never silently pass on an empty import list.
+        val imports: List<WasmImportInfo>
+        val exports: List<WasmExportInfo>
+        val decodeError: String?
+        val decodedTuple: Triple<List<WasmImportInfo>, List<WasmExportInfo>, String?> = try {
+            when (val decoded = module(wasmBytes)) {
+                is ChasmResult.Success -> {
+                    val mod = decoded.result
+                    Triple(mod.imports.map(::toImportInfo), mod.exports.map(::toExportInfo), structuralError)
+                }
+                is ChasmResult.Error -> Triple(rawImports, rawExports, decoded.error.error)
             }
-            is ChasmResult.Error -> emptyList<WasmImportInfo>() to emptyList()
+        } catch (e: RuntimeException) {
+            Triple(rawImports, rawExports, "Chasm decode failed (${e::class.simpleName}): ${e.message ?: "no message"}")
         }
+        imports = decodedTuple.first
+        exports = decodedTuple.second
+        decodeError = decodedTuple.third
 
         val functionSizes = rawBodySizes.mapIndexed { localIndex, bodyBytes ->
             val funcIndex = importedFunctionCount + localIndex
@@ -333,7 +502,7 @@ object WasmBinaryInspector {
             customSections = customSections,
             imports = imports,
             exports = exports,
-            memories = rawMemories,
+            memories = allMemories,
             definedFunctionCount = definedFunctionCount,
             importedFunctionCount = importedFunctionCount,
             tagCount = tagCount,
@@ -344,20 +513,14 @@ object WasmBinaryInspector {
             hasContinuationTypes = hasContinuationTypes,
             targetFeatures = targetFeatures,
             functionSizes = functionSizes,
+            codeFeatures = codeFeatures,
+            decodeError = decodeError,
+            hasUnknownOpcodes = hasUnknownOpcodes,
         )
     }
 
-    fun sha256Hex(bytes: ByteArray): String {
-        val digest = MessageDigest.getInstance("SHA-256").digest(bytes)
-        val chars = CharArray(digest.size * 2)
-        val hex = "0123456789abcdef"
-        for (i in digest.indices) {
-            val value = digest[i].toInt() and 0xFF
-            chars[i * 2] = hex[value ushr 4]
-            chars[i * 2 + 1] = hex[value and 0x0F]
-        }
-        return String(chars)
-    }
+    public fun sha256Hex(bytes: ByteArray): String =
+        WasmSectionScanner.bytesToHexLower(MessageDigest.getInstance("SHA-256").digest(bytes))
 
     private fun deflateSize(bytes: ByteArray): Int {
         val deflater = Deflater(Deflater.BEST_COMPRESSION, /* nowrap = */ true)
@@ -415,201 +578,73 @@ object WasmBinaryInspector {
     }
 
     private fun parseNameSection(bytes: ByteArray, start: Int, end: Int, out: MutableMap<Int, String>) {
-        val reader = ByteReader(bytes, start)
+        val reader = ByteReader(bytes, start, end)
         try {
-            while (reader.position < end) {
+            while (reader.hasRemaining()) {
                 val subsectionId = reader.readU8()
-                val subsectionSize = reader.readUleb32()
-                val subEnd = (reader.position + subsectionSize).coerceAtMost(end)
+                val subsectionSize = reader.readUleb32Size(reader.remaining, "name subsection")
+                val subEnd = reader.position + subsectionSize
                 if (subsectionId == 1) {
-                    val count = reader.readUleb32()
-                    repeat(count) {
-                        if (reader.position >= subEnd) return@repeat
-                        val funcIndex = reader.readUleb32()
+                    val count = reader.readUleb32NonNegative("function name count")
+                    var i = 0
+                    while (i < count && reader.position < subEnd) {
+                        val funcIndex = reader.readUleb32NonNegative("function index")
                         val funcName = reader.readUtf8Name(subEnd)
                         out[funcIndex] = funcName
+                        i++
                     }
                 }
                 reader.position = subEnd
             }
-        } catch (_: RuntimeException) {
+        } catch (_: MalformedWasmException) {
             // Malformed custom name sections are non-fatal; keep names parsed so far.
         }
     }
 
     private fun parseTargetFeatures(bytes: ByteArray, start: Int, end: Int, out: MutableList<WasmTargetFeature>) {
-        val reader = ByteReader(bytes, start)
+        val reader = ByteReader(bytes, start, end)
         try {
-            val count = reader.readUleb32()
-            repeat(count) {
-                if (reader.position >= end) return@repeat
+            val count = reader.readUleb32NonNegative("target_features count")
+            var i = 0
+            while (i < count && reader.hasRemaining()) {
                 val prefix = reader.readU8().toChar()
                 val name = reader.readUtf8Name(end)
                 out.add(WasmTargetFeature(prefix = prefix, name = name))
+                i++
             }
-        } catch (_: RuntimeException) {
-            // Non-fatal custom section parse.
+        } catch (_: MalformedWasmException) {
+            // Malformed custom target_features sections are non-fatal.
         }
     }
 
-    private data class TypeFlags(val hasGc: Boolean, val hasContinuation: Boolean)
-
-    private fun inspectTypeSection(bytes: ByteArray, start: Int, end: Int): TypeFlags {
-        val reader = ByteReader(bytes, start)
-        var hasGc = false
-        var hasCont = false
-        fun scanSubType() {
-            val form = reader.readU8()
-            val compForm = if (form == 0x50 || form == 0x4F) {
-                hasGc = true
-                val superCount = reader.readUleb32()
-                repeat(superCount) { reader.readUleb32() }
-                reader.readU8()
-            } else {
-                form
+    private fun parseExportSection(
+        bytes: ByteArray,
+        start: Int,
+        end: Int,
+        exportedFuncNames: MutableMap<Int, String>,
+        outExports: MutableList<WasmExportInfo>,
+        resolveSignature: (WasmEntityKind, Int) -> String,
+    ) {
+        val reader = ByteReader(bytes, start, end)
+        val count = reader.readUleb32Size(reader.remaining / 3, "export count")
+        var i = 0
+        while (i < count && reader.hasRemaining()) {
+            val name = reader.readUtf8Name(end)
+            val kindByte = reader.readU8()
+            val index = reader.readUleb32NonNegative("export index")
+            val kind = when (kindByte) {
+                0x00 -> WasmEntityKind.FUNCTION
+                0x01 -> WasmEntityKind.TABLE
+                0x02 -> WasmEntityKind.MEMORY
+                0x03 -> WasmEntityKind.GLOBAL
+                0x04 -> WasmEntityKind.TAG
+                else -> throw MalformedWasmException(reader.position - 1, "Unknown export kind 0x${kindByte.toString(16)}")
             }
-            when (compForm) {
-                0x60 -> {
-                    val pCount = reader.readUleb32()
-                    repeat(pCount) { reader.skipValType() }
-                    val rCount = reader.readUleb32()
-                    repeat(rCount) { reader.skipValType() }
-                }
-                0x5F -> {
-                    hasGc = true
-                    val fieldCount = reader.readUleb32()
-                    repeat(fieldCount) {
-                        reader.skipStorageType()
-                        reader.readU8() // mutability
-                    }
-                }
-                0x5E -> {
-                    hasGc = true
-                    reader.skipStorageType()
-                    reader.readU8() // mutability
-                }
-                0x5D -> {
-                    hasCont = true
-                    reader.skipHeapType()
-                }
-                else -> reader.position = end
+            if (kind == WasmEntityKind.FUNCTION) {
+                exportedFuncNames.putIfAbsent(index, name)
             }
-        }
-        try {
-            val count = reader.readUleb32()
-            repeat(count) {
-                if (reader.position >= end) return@repeat
-                val peek = bytes[reader.position].toInt() and 0xFF
-                if (peek == 0x4E) {
-                    hasGc = true
-                    reader.readU8()
-                    val recCount = reader.readUleb32()
-                    repeat(recCount) {
-                        if (reader.position < end) scanSubType()
-                    }
-                } else {
-                    scanSubType()
-                }
-            }
-        } catch (_: RuntimeException) {
-            // Non-fatal: Chasm validates the full type section separately.
-        }
-        return TypeFlags(hasGc = hasGc, hasContinuation = hasCont)
-    }
-
-    private data class ImportCounts(val functions: Int, val tags: Int)
-
-    private fun countImportsAndTags(bytes: ByteArray, start: Int, end: Int): ImportCounts {
-        val reader = ByteReader(bytes, start)
-        var functions = 0
-        var tags = 0
-        try {
-            val count = reader.readUleb32()
-            repeat(count) {
-                if (reader.position >= end) return@repeat
-                reader.skipName(end)
-                reader.skipName(end)
-                when (reader.readU8()) {
-                    0x00 -> {
-                        functions++
-                        reader.readUleb32()
-                    }
-                    0x01 -> {
-                        reader.skipRefType()
-                        reader.skipLimits()
-                    }
-                    0x02 -> reader.skipLimits()
-                    0x03 -> {
-                        reader.skipValType()
-                        reader.readU8()
-                    }
-                    0x04 -> {
-                        tags++
-                        reader.readU8() // attribute
-                        reader.readUleb32() // type index
-                    }
-                    else -> reader.position = end
-                }
-            }
-        } catch (_: RuntimeException) {
-            // Chasm provides full validated imports.
-        }
-        return ImportCounts(functions = functions, tags = tags)
-    }
-
-    private fun parseMemorySection(bytes: ByteArray, start: Int, end: Int, out: MutableList<WasmMemoryInfo>) {
-        val reader = ByteReader(bytes, start)
-        try {
-            val count = reader.readUleb32()
-            repeat(count) { index ->
-                if (reader.position >= end) return@repeat
-                val flags = reader.readU8()
-                val hasMax = (flags and 0x01) != 0
-                val isShared = (flags and 0x02) != 0
-                val isMemory64 = (flags and 0x04) != 0
-                val hasCustomPageSize = (flags and 0x08) != 0
-                val minPages = reader.readUleb64()
-                val maxPages = if (hasMax) reader.readUleb64() else null
-                if (hasCustomPageSize) reader.readUleb32()
-                out.add(
-                    WasmMemoryInfo(
-                        index = index,
-                        minPages = minPages,
-                        maxPages = maxPages,
-                        isMemory64 = isMemory64,
-                        isShared = isShared,
-                    ),
-                )
-            }
-        } catch (_: RuntimeException) {
-            // Non-fatal.
-        }
-    }
-
-    private fun parseExportedFuncNames(bytes: ByteArray, start: Int, end: Int, out: MutableMap<Int, String>) {
-        val reader = ByteReader(bytes, start)
-        try {
-            val count = reader.readUleb32()
-            repeat(count) {
-                if (reader.position >= end) return@repeat
-                val name = reader.readUtf8Name(end)
-                val kind = reader.readU8()
-                val index = reader.readUleb32()
-                if (kind == 0x00) out.putIfAbsent(index, name)
-            }
-        } catch (_: RuntimeException) {
-            // Non-fatal; Chasm decodes exports separately.
-        }
-    }
-
-    private fun parseCodeSectionSizes(bytes: ByteArray, start: Int, end: Int, out: MutableList<Int>) {
-        val reader = ByteReader(bytes, start)
-        val count = reader.readUleb32()
-        repeat(count) {
-            if (reader.position >= end) return@repeat
-            val bodySize = reader.readUleb32()
-            out.add(bodySize)
-            reader.position = (reader.position + bodySize).coerceAtMost(end)
+            outExports.add(WasmExportInfo(name = name, kind = kind, signature = resolveSignature(kind, index)))
+            i++
         }
     }
 
@@ -642,22 +677,24 @@ object WasmBinaryInspector {
             val max = memoryType.limits.max?.let { " $it" } ?: ""
             "memory($addr ${memoryType.limits.min}$max$shared)"
         }
-        is ExternalType.Table -> "table(${tableType.limits.min})"
-        is ExternalType.Global -> "global(${globalType.valueType.format()})"
+        is ExternalType.Table -> {
+            val addr = if (tableType.addressType == AddressType.I64) "i64 " else ""
+            val max = tableType.limits.max?.let { "..$it" } ?: ""
+            "table($addr${tableType.limits.min}$max ${tableType.referenceType.format()})"
+        }
+        is ExternalType.Global -> {
+            val mut = if (globalType.mutability == Mutability.Var) "mut " else ""
+            "global($mut${globalType.valueType.format()})"
+        }
         is ExternalType.Tag -> "tag(${tagType.functionType.format()})"
     }
 
     internal fun formatFunctionType(type: FunctionType): String = type.format()
 
-    private fun FunctionType.format(): String {
-        val paramsText = params.types.joinToString(", ") { it.format() }
-        val resultsText = when (results.types.size) {
-            0 -> "()"
-            1 -> results.types[0].format()
-            else -> results.types.joinToString(", ", "(", ")") { it.format() }
-        }
-        return "($paramsText) -> $resultsText"
-    }
+    private fun FunctionType.format(): String = WasmSectionScanner.formatFuncSignature(
+        params = params.types.map { it.format() },
+        results = results.types.map { it.format() },
+    )
 
     private fun ValueType.format(): String = when (this) {
         is ValueType.Number -> when (numberType) {
@@ -667,95 +704,45 @@ object WasmBinaryInspector {
             NumberType.F64 -> "f64"
         }
         is ValueType.Vector -> "v128"
-        is ValueType.Reference -> "ref"
+        is ValueType.Reference -> referenceType.format()
         is ValueType.Bottom -> "bot"
     }
-}
 
-internal class ByteReader(
-    private val bytes: ByteArray,
-    var position: Int = 0,
-) {
-    fun hasRemaining(): Boolean = position < bytes.size
-
-    fun readU8(): Int = bytes[position++].toInt() and 0xFF
-
-    fun readUleb32(): Int {
-        var result = 0
-        var shift = 0
-        while (true) {
-            val byte = readU8()
-            result = result or ((byte and 0x7F) shl shift)
-            if ((byte and 0x80) == 0) return result
-            shift += 7
-            require(shift <= 35) { "Invalid ULEB128-32" }
+    private fun ReferenceType.format(): String = when (this) {
+        is ReferenceType.RefNull -> when (val ht = heapType) {
+            AbstractHeapType.Func -> "funcref"
+            AbstractHeapType.Extern -> "externref"
+            AbstractHeapType.Any -> "anyref"
+            AbstractHeapType.Eq -> "eqref"
+            AbstractHeapType.Struct -> "structref"
+            AbstractHeapType.Array -> "arrayref"
+            AbstractHeapType.I31 -> "i31ref"
+            AbstractHeapType.Exception -> "exnref"
+            AbstractHeapType.None -> "nullref"
+            AbstractHeapType.NoExtern -> "nullexternref"
+            AbstractHeapType.NoFunc -> "nullfuncref"
+            AbstractHeapType.NoException -> "nullexnref"
+            else -> "(ref null ${ht.format()})"
         }
+        is ReferenceType.Ref -> "(ref ${heapType.format()})"
     }
 
-    fun readUleb64(): Long {
-        var result = 0L
-        var shift = 0
-        while (true) {
-            val byte = readU8().toLong()
-            result = result or ((byte and 0x7FL) shl shift)
-            if ((byte and 0x80L) == 0L) return result
-            shift += 7
-            require(shift <= 70) { "Invalid ULEB128-64" }
-        }
-    }
-
-    fun skipSleb33() {
-        var shift = 0
-        while (true) {
-            val byte = readU8()
-            if ((byte and 0x80) == 0) return
-            shift += 7
-            require(shift <= 42) { "Invalid SLEB128-33" }
-        }
-    }
-
-    fun readUtf8Name(limit: Int): String {
-        val len = readUleb32()
-        require(position + len <= limit) { "Truncated UTF-8 name" }
-        val text = String(bytes, position, len, Charsets.UTF_8)
-        position += len
-        return text
-    }
-
-    fun skipName(limit: Int) {
-        val len = readUleb32()
-        position = (position + len).coerceAtMost(limit)
-    }
-
-    fun skipHeapType() {
-        skipSleb33()
-    }
-
-    fun skipRefType() {
-        val tag = readU8()
-        if (tag == 0x63 || tag == 0x64) {
-            skipHeapType()
-        }
-    }
-
-    fun skipValType() {
-        val tag = readU8()
-        if (tag == 0x63 || tag == 0x64) {
-            skipHeapType()
-        }
-    }
-
-    fun skipStorageType() {
-        val tag = readU8()
-        if (tag == 0x63 || tag == 0x64) {
-            skipHeapType()
-        }
-    }
-
-    fun skipLimits() {
-        val flags = readU8()
-        readUleb64()
-        if ((flags and 0x01) != 0) readUleb64()
-        if ((flags and 0x08) != 0) readUleb32()
+    private fun HeapType.format(): String = when (this) {
+        AbstractHeapType.Func -> "func"
+        AbstractHeapType.NoFunc -> "nofunc"
+        AbstractHeapType.Extern -> "extern"
+        AbstractHeapType.NoExtern -> "noextern"
+        AbstractHeapType.Exception -> "exn"
+        AbstractHeapType.NoException -> "noexn"
+        AbstractHeapType.Any -> "any"
+        AbstractHeapType.Eq -> "eq"
+        AbstractHeapType.Struct -> "struct"
+        AbstractHeapType.Array -> "array"
+        AbstractHeapType.I31 -> "i31"
+        AbstractHeapType.None -> "none"
+        is AbstractHeapType.Bottom -> "bot"
+        is ConcreteHeapType.TypeIndex -> "\$$index"
+        is ConcreteHeapType.RecursiveTypeIndex -> "rec.\$$index"
+        is ConcreteHeapType.Defined -> "defined"
     }
 }

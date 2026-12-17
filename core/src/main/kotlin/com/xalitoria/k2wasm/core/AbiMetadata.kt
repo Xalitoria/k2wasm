@@ -3,7 +3,7 @@ package com.xalitoria.k2wasm.core
 import java.io.File
 
 /** Export declaration extracted from Kotlin source IR by `:k2wasm-compiler-plugin`. */
-data class SourceExportMeta(
+public data class SourceExportMeta(
     val name: String,
     val kotlinFqName: String,
     val signature: String,
@@ -12,7 +12,7 @@ data class SourceExportMeta(
 )
 
 /** Import declaration extracted from Kotlin source IR by `:k2wasm-compiler-plugin`. */
-data class SourceImportMeta(
+public data class SourceImportMeta(
     val moduleName: String,
     val name: String,
     val kotlinFqName: String,
@@ -22,8 +22,8 @@ data class SourceImportMeta(
     val qualifiedName: String get() = "$moduleName.$name"
 }
 
-/** Deterministic metadata produced by `:k2wasm-compiler-plugin` during `compileKotlinWasmWasi`. */
-data class SourceAbiMetadata(
+/** Deterministic metadata produced by `:k2wasm-compiler-plugin` during compilation. */
+public data class SourceAbiMetadata(
     val schemaVersion: Int,
     val capabilities: List<String>,
     val exports: List<SourceExportMeta>,
@@ -31,7 +31,7 @@ data class SourceAbiMetadata(
 )
 
 /** Cross-check between source-level `@WasmCapability`/`@WasmFuelBudget` annotations and the final `.wasm`. */
-data class CapabilityAudit(
+public data class CapabilityAudit(
     val declaredCapabilities: Set<String>,
     val usedCapabilities: Set<String>,
     val unusedCapabilities: Set<String>,
@@ -40,15 +40,26 @@ data class CapabilityAudit(
     val noAllocExports: Set<String>,
 )
 
-/** Parses compiler-emitted ABI metadata and formats host-agnostic final `<module>-abi.json` descriptors. */
-object AbiMetadata {
-    fun parseSourceFile(file: File): SourceAbiMetadata? =
+/**
+ * Parses compiler-emitted ABI metadata and formats host-agnostic final `<module>-abi.json` descriptors.
+ *
+ * Note: Compiler-plugin source metadata reflects `@WasmImport`/`@WasmExport` declarations compiled
+ * in the current module (not transitive imports declared inside precompiled dependency `.klib`s).
+ */
+public object AbiMetadata {
+    public const val CURRENT_SCHEMA_VERSION: Int = 1
+
+    public fun parseSourceFile(file: File): SourceAbiMetadata? =
         file.takeIf { it.isFile }?.let { parseSourceJson(it.readText()) }
 
     @Suppress("UNCHECKED_CAST")
-    fun parseSourceJson(text: String): SourceAbiMetadata {
+    public fun parseSourceJson(text: String): SourceAbiMetadata {
         val root = MiniJson.parseObject(text)
-        val schemaVersion = (root["schemaVersion"] as? Number)?.toInt() ?: 1
+        val rawVersion = root["schemaVersion"] as? Long
+            ?: throw IllegalArgumentException("ABI metadata JSON is missing integer field 'schemaVersion'.")
+        require(rawVersion == CURRENT_SCHEMA_VERSION.toLong()) {
+            "Unsupported ABI metadata schemaVersion $rawVersion (expected $CURRENT_SCHEMA_VERSION)."
+        }
         val capabilities = (root["capabilities"] as? List<Any?>).orEmpty().map { it.toString() }.distinct().sorted()
         val exports = (root["exports"] as? List<Any?>).orEmpty().mapNotNull { entry ->
             val obj = entry as? Map<String, Any?> ?: return@mapNotNull null
@@ -71,23 +82,28 @@ object AbiMetadata {
             )
         }
         return SourceAbiMetadata(
-            schemaVersion = schemaVersion,
+            schemaVersion = rawVersion.toInt(),
             capabilities = capabilities,
             exports = exports,
             imports = imports,
         )
     }
 
-    fun audit(metadata: SourceAbiMetadata, stats: WasmModuleStats): CapabilityAudit {
-        val importsByQualified = metadata.imports.associateBy { it.qualifiedName }
+    private fun mergedImportCapabilities(metadata: SourceAbiMetadata): Map<String, List<String>> =
+        metadata.imports
+            .groupBy { it.qualifiedName }
+            .mapValues { (_, entries) -> entries.flatMap { it.capabilities }.distinct().sorted() }
+
+    public fun audit(metadata: SourceAbiMetadata, stats: WasmModuleStats): CapabilityAudit {
+        val capsByQualified = mergedImportCapabilities(metadata)
         val declared = metadata.capabilities.toSortedSet()
         val used = sortedSetOf<String>()
         val undocumented = mutableListOf<String>()
 
         for (imp in stats.imports) {
-            val source = importsByQualified[imp.qualifiedName]
-            if (source != null && source.capabilities.isNotEmpty()) {
-                used.addAll(source.capabilities)
+            val caps = capsByQualified[imp.qualifiedName].orEmpty()
+            if (caps.isNotEmpty()) {
+                used.addAll(caps)
             } else if (imp.moduleName != "wasi_snapshot_preview1") {
                 undocumented.add(imp.qualifiedName)
             }
@@ -105,14 +121,21 @@ object AbiMetadata {
             declaredCapabilities = declared,
             usedCapabilities = used,
             unusedCapabilities = unused,
-            undocumentedImports = undocumented.sorted(),
+            undocumentedImports = undocumented.distinct().sorted(),
             fuelBudgetsByExport = budgets,
             noAllocExports = noAlloc,
         )
     }
 
-    /** Formats a deterministic, host-agnostic ABI descriptor JSON combining source annotations and final binary facts. */
-    fun formatDescriptorJson(
+    /**
+     * Formats a deterministic, host-agnostic ABI descriptor JSON combining source annotations and
+     * final binary facts.
+     *
+     * When [packedAsComponent] is `true` and [componentStats] is supplied, the top-level `format`,
+     * `sha256`, `rawBytes`, and `deflateBytes` describe the packed Component binary matching
+     * [entryFile], while the wrapped core module's digest and sizes are recorded under `coreModule`.
+     */
+    public fun formatDescriptorJson(
         moduleName: String,
         version: String,
         entryFile: String,
@@ -120,22 +143,39 @@ object AbiMetadata {
         runtimeTargetName: String,
         stats: WasmModuleStats,
         metadata: SourceAbiMetadata?,
+        componentStats: WasmComponentStats? = null,
+        packedAsComponent: Boolean = false,
     ): String = buildString {
         val q = MiniJson::quote
         val audit = metadata?.let { audit(it, stats) }
         val exportMetaByName = metadata?.exports?.associateBy { it.name }.orEmpty()
-        val importMetaByQualified = metadata?.imports?.associateBy { it.qualifiedName }.orEmpty()
+        val importCapsByQualified = metadata?.let(::mergedImportCapabilities).orEmpty()
+        val isComponentEntry = packedAsComponent && componentStats != null
 
         appendLine("{")
-        appendLine("  \"schemaVersion\": 1,")
+        appendLine("  \"schemaVersion\": $CURRENT_SCHEMA_VERSION,")
+        appendLine("  \"format\": ${q(if (isComponentEntry) "component" else "core")},")
         appendLine("  \"module\": ${q(moduleName)},")
         appendLine("  \"version\": ${q(version)},")
         appendLine("  \"entry\": ${q(entryFile)},")
         appendLine("  \"profile\": ${q(profileName)},")
         appendLine("  \"runtimeTarget\": ${q(runtimeTargetName)},")
-        appendLine("  \"sha256\": ${q(stats.sha256Hex)},")
-        appendLine("  \"rawBytes\": ${stats.rawBytes},")
-        appendLine("  \"deflateBytes\": ${stats.deflateBytes},")
+        if (isComponentEntry) {
+            appendLine("  \"sha256\": ${q(componentStats.sha256Hex)},")
+            appendLine("  \"rawBytes\": ${componentStats.rawBytes},")
+            appendLine("  \"deflateBytes\": ${componentStats.deflateBytes},")
+            appendLine(
+                "  \"coreModule\": {\"sha256\": ${q(stats.sha256Hex)}, " +
+                    "\"rawBytes\": ${stats.rawBytes}, \"deflateBytes\": ${stats.deflateBytes}},",
+            )
+        } else {
+            appendLine("  \"sha256\": ${q(stats.sha256Hex)},")
+            appendLine("  \"rawBytes\": ${stats.rawBytes},")
+            appendLine("  \"deflateBytes\": ${stats.deflateBytes},")
+        }
+        if (stats.decodeError != null) {
+            appendLine("  \"decodeError\": ${q(stats.decodeError)},")
+        }
         appendLine("  \"features\": [${stats.detectedFeatures().sorted().joinToString { q(it) }}],")
         val usedCaps = audit?.usedCapabilities?.sorted().orEmpty()
         val declaredCaps = audit?.declaredCapabilities?.sorted().orEmpty()
@@ -145,7 +185,7 @@ object AbiMetadata {
         appendLine("  \"imports\": [")
         sortedImports.forEachIndexed { index, imp ->
             val comma = if (index == sortedImports.lastIndex) "" else ","
-            val caps = importMetaByQualified[imp.qualifiedName]?.capabilities.orEmpty().joinToString { q(it) }
+            val caps = importCapsByQualified[imp.qualifiedName].orEmpty().joinToString { q(it) }
             appendLine(
                 "    {\"module\": ${q(imp.moduleName)}, \"name\": ${q(imp.name)}, \"kind\": ${q(imp.kind.label)}, " +
                     "\"signature\": ${q(imp.signature)}, \"capabilities\": [$caps]}$comma",

@@ -68,7 +68,7 @@ class WasmInspectorAndVerifierTest {
         val violations = strict.evaluate(stats)
         assertEquals(3, violations.size, "Violations: $violations")
 
-        val chasmSettings = ResolvedOptimizationSettings(OptimizationProfile.TINY, WasmRuntimeTarget.CHASM)
+        val chasmSettings = ResolvedOptimizationSettings.resolve(OptimizationProfile.TINY, WasmRuntimeTarget.CHASM)
         val wasmOptArgs = BinaryenPipeline.wasmOptArgs(chasmSettings)
         assertFalse("--enable-stack-switching" in wasmOptArgs)
         assertFalse("--enable-simd" in wasmOptArgs)

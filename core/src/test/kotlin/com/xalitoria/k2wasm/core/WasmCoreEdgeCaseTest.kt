@@ -402,14 +402,18 @@ class WasmCoreEdgeCaseTest {
         assertEquals(WasmRuntimeTarget.CONSERVATIVE_GC, WasmRuntimeTarget.parse("conservative_gc"))
         assertFailsWith<IllegalArgumentException> { WasmRuntimeTarget.parse("v8") }
 
-        val tiny = ResolvedOptimizationSettings(OptimizationProfile.TINY, WasmRuntimeTarget.CHASM)
+        val tiny = ResolvedOptimizationSettings.resolve(OptimizationProfile.TINY, WasmRuntimeTarget.CHASM)
         assertFalse(tiny.trapsNeverHappen, "trapsNeverHappen must be disabled when useTrapsInsteadOfExceptions=true")
         for (profile in OptimizationProfile.entries) {
-            val resolved = ResolvedOptimizationSettings(profile, WasmRuntimeTarget.CHASM)
+            val resolved = ResolvedOptimizationSettings.resolve(profile, WasmRuntimeTarget.CHASM)
             assertFalse(resolved.fastMath, "fastMath must default to false for ${profile.cliName}")
             assertFalse("--fast-math" in BinaryenPipeline.wasmOptArgs(resolved))
         }
-        val optInFastMath = ResolvedOptimizationSettings(OptimizationProfile.FAST, WasmRuntimeTarget.CHASM, fastMath = true)
+        val optInFastMath = ResolvedOptimizationSettings.resolve(
+            OptimizationProfile.FAST,
+            WasmRuntimeTarget.CHASM,
+            OptimizationOverrides(fastMath = true),
+        )
         assertTrue("--fast-math" in BinaryenPipeline.wasmOptArgs(optInFastMath))
 
         val noWasi = WasmContract(
@@ -722,7 +726,7 @@ class WasmCoreEdgeCaseTest {
         assertEquals(WasmRuntimeTarget.WASMTIME, WasmRuntimeTarget.parse("wasmtime-50"))
         assertFalse(WasmRuntimeTarget.WASMTIME.supportsStackSwitching)
 
-        val defaultWt = ResolvedOptimizationSettings(OptimizationProfile.BALANCED, WasmRuntimeTarget.WASMTIME)
+        val defaultWt = ResolvedOptimizationSettings.resolve(OptimizationProfile.BALANCED, WasmRuntimeTarget.WASMTIME)
         assertFalse(defaultWt.enableStackSwitching)
         assertTrue(defaultWt.enableSimd)
         assertTrue("-Xwasm-use-stack-switching-proposal=false" in BinaryenPipeline.kotlinLinkCompilerArgs(defaultWt))
@@ -731,12 +735,14 @@ class WasmCoreEdgeCaseTest {
         assertTrue("stack-switching" in defaultWt.forbiddenFeatureNames())
         assertFalse("simd" in defaultWt.forbiddenFeatureNames())
 
-        val overridden = ResolvedOptimizationSettings(
+        val overridden = ResolvedOptimizationSettings.resolve(
             profile = OptimizationProfile.TINY,
             runtimeTarget = WasmRuntimeTarget.WASMTIME,
-            enableStackSwitching = true,
-            enableSimd = false,
-            preserveCustomSections = setOf("component-type:*", "producers"),
+            overrides = OptimizationOverrides(
+                enableStackSwitching = true,
+                enableSimd = false,
+                preserveCustomSections = setOf("component-type:*", "producers"),
+            ),
         )
         assertFalse("-Xwasm-use-stack-switching-proposal=false" in BinaryenPipeline.kotlinLinkCompilerArgs(overridden))
         assertTrue("--enable-stack-switching" in BinaryenPipeline.wasmOptArgs(overridden))
@@ -812,9 +818,9 @@ class WasmCoreEdgeCaseTest {
             listOf("component", "new", "--adapt", "wasi_snapshot_preview1=p1.wasm", "--adapt", "bare.wasm", "in.wasm", "-o", "out.wasm"),
             ComponentPipeline.newArgs("in.wasm", "out.wasm", adapters = listOf("wasi_snapshot_preview1" to "p1.wasm", null to "bare.wasm")),
         )
-        val tinySettings = ResolvedOptimizationSettings(OptimizationProfile.TINY, WasmRuntimeTarget.WASMTIME)
+        val tinySettings = ResolvedOptimizationSettings.resolve(OptimizationProfile.TINY, WasmRuntimeTarget.WASMTIME)
         assertEquals(listOf("component-model", "gc", "tail-call", "simd"), ComponentPipeline.defaultValidateFeatures(tinySettings))
-        val balancedSettings = ResolvedOptimizationSettings(OptimizationProfile.BALANCED, WasmRuntimeTarget.CHASM)
+        val balancedSettings = ResolvedOptimizationSettings.resolve(OptimizationProfile.BALANCED, WasmRuntimeTarget.CHASM)
         assertEquals(listOf("component-model", "gc", "exceptions", "tail-call"), ComponentPipeline.defaultValidateFeatures(balancedSettings))
         assertEquals(listOf("validate", "--features=component-model,gc", "c.wasm"), ComponentPipeline.validateArgs("c.wasm", listOf("component-model", "gc")))
 

@@ -1,12 +1,28 @@
 package com.xalitoria.k2wasm.core
 
+import java.io.Serializable
+
 /**
- * Rust-inspired build profiles controlling Kotlin/Wasm compiler flags, IR trimming, Binaryen
- * (`wasm-opt`) optimization pipelines, and deterministic custom-section stripping.
+ * Data-driven Binaryen (`wasm-opt`) pass recipe used by [OptimizationProfileSpec].
+ *
+ * Separating the pass sequence from [OptimizationProfile] allows downstream users to compose custom
+ * optimization profiles (and clearly distinguishes `BALANCED` from `FAST` without hidden branching).
  */
-enum class OptimizationProfile(
+public data class BinaryenPassRecipe(
+    val preludeArgs: List<String> = emptyList(),
+    val closedWorldArgs: List<String> = emptyList(),
+    val mainArgs: List<String> = emptyList(),
+    val closedWorldPostArgs: List<String> = emptyList(),
+    val postGlobalEffectsArgs: List<String> = emptyList(),
+    val epilogueArgs: List<String> = emptyList(),
+    val debugMode: Boolean = false,
+) : Serializable
+
+/** Open, serializable optimization profile descriptor backed by [OptimizationProfile] presets. */
+public data class OptimizationProfileSpec(
     val cliName: String,
     val description: String,
+    val isDebug: Boolean,
     val useTrapsInsteadOfExceptions: Boolean,
     val disableArrayRangeChecks: Boolean,
     val disableDebugInfo: Boolean,
@@ -18,6 +34,124 @@ enum class OptimizationProfile(
     val stripCustomSections: Boolean,
     val closedWorld: Boolean,
     val converge: Boolean,
+    val binaryenRecipe: BinaryenPassRecipe,
+) : Serializable
+
+/**
+ * Open, serializable WebAssembly runtime-target capability descriptor backed by [WasmRuntimeTarget]
+ * presets. Downstream host embedders (e.g. WAMR, WasmEdge, Chicory, Extism, or pure-MVP runtimes)
+ * can construct custom instances without modifying the enum.
+ */
+public data class WasmTargetSpec(
+    val cliName: String,
+    val supportsTailCall: Boolean,
+    val supportsExceptionHandling: Boolean,
+    val supportsStackSwitching: Boolean,
+    val supportsSimd: Boolean,
+    val supportsMemory64: Boolean,
+    val supportsThreads: Boolean,
+    val supportsMultiValue: Boolean,
+    val supportsGc: Boolean = true,
+    val supportsReferenceTypes: Boolean = true,
+    val supportsBulkMemory: Boolean = true,
+    val supportsNontrappingFloatToInt: Boolean = true,
+    val supportsSignExt: Boolean = true,
+    val supportsMutableGlobals: Boolean = true,
+    /**
+     * Enables typed function references (`function-references`). Always forbidden when
+     * [supportsReferenceTypes] is `false`. Note that Binaryen 133+ folded typed function references
+     * into `--enable-gc` and deprecated `--enable-typed-function-references`, so this flag is
+     * enforced via [forbiddenFeatureNames] without emitting a deprecated `wasm-opt` flag.
+     * Setting `supportsGc = true` with `supportsReferenceTypes = false` or
+     * `supportsFunctionReferences = false` is contradictory because `--enable-gc` implies reference
+     * types and typed function references, and is rejected with an [IllegalArgumentException] (also
+     * set `supportsGc = false`).
+     */
+    val supportsFunctionReferences: Boolean = true,
+    /** Enables multiple linear memories (`multi-memory`; Binaryen `--enable-multimemory`). */
+    val supportsMultiMemory: Boolean = true,
+    /** Enables extended constant expressions (`extended-const`; Binaryen `--enable-extended-const`). */
+    val supportsExtendedConst: Boolean = true,
+) : Serializable {
+    init {
+        require(!(supportsGc && !supportsReferenceTypes)) {
+            "Target spec '$cliName' cannot set supportsGc = true with supportsReferenceTypes = false: " +
+                "WasmGC implies reference types. Set supportsGc = false as well if reference types are unsupported."
+        }
+        require(!(supportsGc && !supportsFunctionReferences)) {
+            "Target spec '$cliName' cannot set supportsGc = true with supportsFunctionReferences = false: " +
+                "WasmGC implies typed function references. Set supportsGc = false as well if typed function references are unsupported."
+        }
+    }
+    public fun forbiddenFeatureNames(): Set<String> = buildSet {
+        if (!supportsGc) add("gc")
+        if (!supportsExceptionHandling) add("exception-handling")
+        if (!supportsBulkMemory) add("bulk-memory")
+        if (!supportsMultiValue) add("multivalue")
+        if (!supportsStackSwitching) add("stack-switching")
+        if (!supportsSimd) {
+            add("simd")
+            add("relaxed-simd")
+        }
+        if (!supportsMemory64) add("memory64")
+        if (!supportsThreads) add("threads")
+        if (!supportsTailCall) add("tail-call")
+        if (!supportsReferenceTypes) add("reference-types")
+        if (!supportsReferenceTypes || !supportsFunctionReferences) add("function-references")
+        if (!supportsMultiMemory) add("multi-memory")
+        if (!supportsExtendedConst) add("extended-const")
+        if (!supportsNontrappingFloatToInt) add("nontrapping-fptoint")
+        if (!supportsSignExt) add("sign-ext")
+        if (!supportsMutableGlobals) add("mutable-globals")
+    }
+}
+
+private val TINY_CLOSED_WORLD_ARGS: List<String> = listOf(
+    "--type-ssa",
+    "-Oz",
+    "--gufa-optimizing",
+    "-Oz",
+    "--type-merging",
+    "--type-finalizing",
+    "--unsubtyping",
+    "--signature-pruning",
+    "--signature-refining",
+    "--cfp",
+)
+
+private val TINY_MAIN_ARGS: List<String> = listOf(
+    "--dae-optimizing",
+    "--optimize-casts",
+    "--remove-unused-types",
+    "--dce",
+    "--vacuum",
+    "--remove-unused-module-elements",
+    "--remove-unused-names",
+    "--merge-blocks",
+    "--merge-locals",
+    "--duplicate-function-elimination",
+    "--duplicate-import-elimination",
+)
+
+/**
+ * Rust-inspired build profiles controlling Kotlin/Wasm compiler flags, IR trimming, Binaryen
+ * (`wasm-opt`) optimization pipelines, and deterministic custom-section stripping.
+ */
+public enum class OptimizationProfile(
+    public val cliName: String,
+    public val description: String,
+    public val useTrapsInsteadOfExceptions: Boolean,
+    public val disableArrayRangeChecks: Boolean,
+    public val disableDebugInfo: Boolean,
+    public val disableKClassFqn: Boolean,
+    public val enableTailCalls: Boolean,
+    public val enableAdvancedOptimizations: Boolean,
+    public val stripPreconditionMessages: Boolean,
+    public val stripAssertions: Boolean,
+    public val stripCustomSections: Boolean,
+    public val closedWorld: Boolean,
+    public val converge: Boolean,
+    public val binaryenRecipe: BinaryenPassRecipe,
 ) {
     /** Fast development-friendly profile keeping debug info and Kotlin exceptions intact. */
     DEBUG(
@@ -34,6 +168,10 @@ enum class OptimizationProfile(
         stripCustomSections = false,
         closedWorld = false,
         converge = false,
+        binaryenRecipe = BinaryenPassRecipe(
+            epilogueArgs = listOf("-O1"),
+            debugMode = true,
+        ),
     ),
 
     /** Balanced production profile (similar to Rust `opt-level = "s"` with unwinding kept). */
@@ -51,6 +189,13 @@ enum class OptimizationProfile(
         stripCustomSections = true,
         closedWorld = true,
         converge = false,
+        binaryenRecipe = BinaryenPassRecipe(
+            preludeArgs = listOf("--generate-global-effects"),
+            closedWorldArgs = listOf("--type-ssa", "-Os", "--gufa", "--type-merging"),
+            mainArgs = listOf("--remove-unused-module-elements"),
+            postGlobalEffectsArgs = listOf("--discard-global-effects"),
+            epilogueArgs = listOf("-Os", "-Oz"),
+        ),
     ),
 
     /** Speed-oriented profile (similar to Rust `opt-level = 3`, with traps or exceptions selectable). */
@@ -68,6 +213,13 @@ enum class OptimizationProfile(
         stripCustomSections = true,
         closedWorld = true,
         converge = false,
+        binaryenRecipe = BinaryenPassRecipe(
+            preludeArgs = listOf("--inline-functions-with-loops", "--generate-global-effects"),
+            closedWorldArgs = listOf("--type-ssa", "-O3", "-O3", "--gufa", "-O3", "--type-merging"),
+            mainArgs = listOf("--remove-unused-module-elements"),
+            postGlobalEffectsArgs = listOf("--discard-global-effects"),
+            epilogueArgs = listOf("-O3", "-Oz"),
+        ),
     ),
 
     /**
@@ -91,6 +243,19 @@ enum class OptimizationProfile(
         stripCustomSections = true,
         closedWorld = true,
         converge = false,
+        binaryenRecipe = BinaryenPassRecipe(
+            preludeArgs = listOf("--generate-global-effects"),
+            closedWorldArgs = TINY_CLOSED_WORLD_ARGS,
+            mainArgs = TINY_MAIN_ARGS,
+            closedWorldPostArgs = listOf(
+                "--gufa-optimizing",
+                "-Oz",
+                "--remove-unused-module-elements",
+                "--remove-unused-types",
+            ),
+            postGlobalEffectsArgs = listOf("--discard-global-effects"),
+            epilogueArgs = listOf("-Oz"),
+        ),
     ),
 
     /**
@@ -114,11 +279,36 @@ enum class OptimizationProfile(
         stripCustomSections = true,
         closedWorld = true,
         converge = true,
+        binaryenRecipe = BinaryenPassRecipe(
+            preludeArgs = listOf("--low-memory-unused", "--generate-global-effects"),
+            closedWorldArgs = TINY_CLOSED_WORLD_ARGS,
+            mainArgs = TINY_MAIN_ARGS,
+            postGlobalEffectsArgs = listOf("--discard-global-effects"),
+            epilogueArgs = listOf("-Oz"),
+        ),
     ),
     ;
 
-    companion object {
-        fun parse(raw: String): OptimizationProfile = when (raw.trim().lowercase().replace('_', '-')) {
+    public fun toSpec(): OptimizationProfileSpec = OptimizationProfileSpec(
+        cliName = cliName,
+        description = description,
+        isDebug = this == DEBUG,
+        useTrapsInsteadOfExceptions = useTrapsInsteadOfExceptions,
+        disableArrayRangeChecks = disableArrayRangeChecks,
+        disableDebugInfo = disableDebugInfo,
+        disableKClassFqn = disableKClassFqn,
+        enableTailCalls = enableTailCalls,
+        enableAdvancedOptimizations = enableAdvancedOptimizations,
+        stripPreconditionMessages = stripPreconditionMessages,
+        stripAssertions = stripAssertions,
+        stripCustomSections = stripCustomSections,
+        closedWorld = closedWorld,
+        converge = converge,
+        binaryenRecipe = binaryenRecipe,
+    )
+
+    public companion object {
+        public fun parse(raw: String): OptimizationProfile = when (raw.trim().lowercase().replace('_', '-')) {
             "debug", "dev" -> DEBUG
             "balanced", "default", "s", "os" -> BALANCED
             "fast", "speed", "o3" -> FAST
@@ -132,21 +322,23 @@ enum class OptimizationProfile(
 }
 
 /**
- * Target WebAssembly execution engine capability profile.
+ * Target WebAssembly execution engine capability profile preset.
  *
  * Prevents `wasm-opt` from enabling or emitting proposals unsupported by the host runtime (for
  * example, Kotlin 2.5.0's default Binaryen config passes `--enable-stack-switching`, which pure
  * interpreters like Chasm 2.5.0 do not support).
  */
-enum class WasmRuntimeTarget(
-    val cliName: String,
-    val supportsTailCall: Boolean,
-    val supportsExceptionHandling: Boolean,
-    val supportsStackSwitching: Boolean,
-    val supportsSimd: Boolean,
-    val supportsMemory64: Boolean,
-    val supportsThreads: Boolean,
-    val supportsMultiValue: Boolean,
+public enum class WasmRuntimeTarget(
+    public val cliName: String,
+    public val supportsTailCall: Boolean,
+    public val supportsExceptionHandling: Boolean,
+    public val supportsStackSwitching: Boolean,
+    public val supportsSimd: Boolean,
+    public val supportsMemory64: Boolean,
+    public val supportsThreads: Boolean,
+    public val supportsMultiValue: Boolean,
+    public val supportsMultiMemory: Boolean = true,
+    public val supportsExtendedConst: Boolean = true,
 ) {
     /** Chasm 2.5.0 (Wasm 3.0 + GC + EH + tail-call + multi-memory; no SIMD, memory64, or stack-switching). */
     CHASM(
@@ -192,7 +384,7 @@ enum class WasmRuntimeTarget(
         supportsMultiValue = true,
     ),
 
-    /** Conservative WasmGC runtime without tail calls (older engines or strict embedded hosts). */
+    /** Conservative WasmGC runtime without tail calls, multi-memory, or extended-const (older engines or strict embedded hosts). */
     CONSERVATIVE_GC(
         cliName = "conservative-gc",
         supportsTailCall = false,
@@ -202,23 +394,29 @@ enum class WasmRuntimeTarget(
         supportsMemory64 = false,
         supportsThreads = false,
         supportsMultiValue = true,
+        supportsMultiMemory = false,
+        supportsExtendedConst = false,
     ),
     ;
 
-    fun forbiddenFeatureNames(): Set<String> = buildSet {
-        if (!supportsStackSwitching) add("stack-switching")
-        if (!supportsSimd) {
-            add("simd")
-            add("relaxed-simd")
-        }
-        if (!supportsMemory64) add("memory64")
-        if (!supportsThreads) add("threads")
-        if (!supportsTailCall) add("tail-call")
-    }
+    public fun toSpec(): WasmTargetSpec = WasmTargetSpec(
+        cliName = cliName,
+        supportsTailCall = supportsTailCall,
+        supportsExceptionHandling = supportsExceptionHandling,
+        supportsStackSwitching = supportsStackSwitching,
+        supportsSimd = supportsSimd,
+        supportsMemory64 = supportsMemory64,
+        supportsThreads = supportsThreads,
+        supportsMultiValue = supportsMultiValue,
+        supportsMultiMemory = supportsMultiMemory,
+        supportsExtendedConst = supportsExtendedConst,
+    )
 
-    companion object {
-        fun parse(raw: String): WasmRuntimeTarget = when (raw.trim().lowercase().replace('_', '-')) {
-            "chasm", "chasm-2.5", "chasm-3.0" -> CHASM
+    public fun forbiddenFeatureNames(): Set<String> = toSpec().forbiddenFeatureNames()
+
+    public companion object {
+        public fun parse(raw: String): WasmRuntimeTarget = when (raw.trim().lowercase().replace('_', '-')) {
+            "chasm", "chasm-2.5" -> CHASM
             "wasmtime", "wasmtime-47", "wasmtime-50" -> WASMTIME
             "wasm3", "portable", "portable-wasm-3", "wasm-3.0" -> PORTABLE_WASM_3
             "conservative", "conservative-gc", "gc" -> CONSERVATIVE_GC
@@ -229,30 +427,64 @@ enum class WasmRuntimeTarget(
     }
 }
 
-/**
- * Resolved compilation and Binaryen settings computed from an [OptimizationProfile], a
- * [WasmRuntimeTarget], and optional per-project overrides.
- */
-data class ResolvedOptimizationSettings(
-    val profile: OptimizationProfile,
-    val runtimeTarget: WasmRuntimeTarget,
-    val useTrapsInsteadOfExceptions: Boolean = profile.useTrapsInsteadOfExceptions,
-    val disableArrayRangeChecks: Boolean = profile.disableArrayRangeChecks,
-    val disableDebugInfo: Boolean = profile.disableDebugInfo,
-    val disableKClassFqn: Boolean = profile.disableKClassFqn,
-    val enableTailCalls: Boolean = profile.enableTailCalls && runtimeTarget.supportsTailCall,
-    val enableStackSwitching: Boolean = runtimeTarget.supportsStackSwitching,
-    val enableSimd: Boolean = runtimeTarget.supportsSimd,
-    val enableAdvancedOptimizations: Boolean = profile.enableAdvancedOptimizations,
-    val stripPreconditionMessages: Boolean = profile.stripPreconditionMessages,
-    val stripAssertions: Boolean = profile.stripAssertions,
-    val stripCustomSections: Boolean = profile.stripCustomSections,
+/** Explicit nullable overrides passed to [ResolvedOptimizationSettings.resolve]. */
+public data class OptimizationOverrides(
+    val useTrapsInsteadOfExceptions: Boolean? = null,
+    val disableArrayRangeChecks: Boolean? = null,
+    val disableDebugInfo: Boolean? = null,
+    val disableKClassFqn: Boolean? = null,
+    val enableTailCalls: Boolean? = null,
+    val enableStackSwitching: Boolean? = null,
+    val enableSimd: Boolean? = null,
+    val enableMemory64: Boolean? = null,
+    val enableThreads: Boolean? = null,
+    val enableAdvancedOptimizations: Boolean? = null,
+    val stripPreconditionMessages: Boolean? = null,
+    val stripAssertions: Boolean? = null,
+    val stripCustomSections: Boolean? = null,
     val preserveCustomSections: Set<String> = emptySet(),
-    val dropComponentModelExports: Boolean = profile != OptimizationProfile.DEBUG,
+    val dropComponentModelExports: Boolean? = null,
     val dropExports: Set<String> = emptySet(),
     val convertStartToInitialize: Boolean = false,
-    val closedWorld: Boolean = profile.closedWorld,
-    val converge: Boolean = profile.converge,
+    val ensureReactorInitialize: Boolean = false,
+    val closedWorld: Boolean? = null,
+    val converge: Boolean? = null,
+    val fastMath: Boolean? = null,
+    val ignoreImplicitTraps: Boolean? = null,
+    val trapsNeverHappen: Boolean? = null,
+    val customBinaryenArgs: List<String>? = null,
+    val extraBinaryenArgs: List<String> = emptyList(),
+    val componentEnabled: Boolean = false,
+    val preserveComponentTypeSections: Boolean = true,
+) : Serializable
+
+/**
+ * Resolved compilation and Binaryen settings computed from an [OptimizationProfileSpec], a
+ * [WasmTargetSpec], and optional [OptimizationOverrides].
+ *
+ * Prefer constructing via [ResolvedOptimizationSettings.resolve] so derived invariants (such as
+ * disabling `--traps-never-happen` whenever `useTrapsInsteadOfExceptions` is `true`, and respecting
+ * `componentEnabled` for `cabi_realloc` and `component-type:*`) are resolved in one place.
+ */
+@ConsistentCopyVisibility
+public data class ResolvedOptimizationSettings internal constructor(
+    val useTrapsInsteadOfExceptions: Boolean,
+    val disableArrayRangeChecks: Boolean,
+    val disableDebugInfo: Boolean,
+    val disableKClassFqn: Boolean,
+    val enableTailCalls: Boolean,
+    val enableStackSwitching: Boolean,
+    val enableSimd: Boolean,
+    val enableAdvancedOptimizations: Boolean,
+    val stripPreconditionMessages: Boolean,
+    val stripAssertions: Boolean,
+    val stripCustomSections: Boolean,
+    val preserveCustomSections: Set<String> = emptySet(),
+    val dropComponentModelExports: Boolean,
+    val dropExports: Set<String> = emptySet(),
+    val convertStartToInitialize: Boolean = false,
+    val closedWorld: Boolean,
+    val converge: Boolean,
     /**
      * Enables Binaryen's `--fast-math` (allows ignoring `NaN`/`Infinity`/`-0.0` sign and
      * reordering floating-point operations). Defaults to `false` across all profiles to preserve
@@ -261,28 +493,54 @@ data class ResolvedOptimizationSettings(
      */
     val fastMath: Boolean = false,
     /**
-     * Allows Binaryen to drop dead expressions that could only trap implicitly (such as unused
-     * `array.new_data` allocations) while **preserving** every explicit `unreachable` instruction
-     * emitted by `require`/`check`/`error` or `-Xwasm-use-traps-instead-of-exceptions`.
+     * Allows Binaryen to drop dead expressions that could only trap implicitly while preserving
+     * explicit `unreachable` instructions. Defaults to `false` for WasmGC soundness.
      */
     val ignoreImplicitTraps: Boolean = false,
     /**
-     * Enables Binaryen's `--traps-never-happen`. **Disabled automatically** when
-     * [useTrapsInsteadOfExceptions] is `true`, because under traps-instead-of-exceptions Binaryen
-     * would otherwise treat explicit `unreachable` branches (`require`/`check`) as dead code.
+     * Requested Binaryen `--traps-never-happen` flag. Read [effectiveTrapsNeverHappen] when
+     * emitting flags: unless [explicitTrapsNeverHappen] is `true`, `--traps-never-happen` is
+     * suppressed whenever [useTrapsInsteadOfExceptions] is `true`.
      */
-    val trapsNeverHappen: Boolean = profile != OptimizationProfile.DEBUG && !useTrapsInsteadOfExceptions,
+    val trapsNeverHappen: Boolean,
     val extraBinaryenArgs: List<String> = emptyList(),
-) {
-    fun effectiveDropExports(): Set<String> = if (dropComponentModelExports) {
+    val profileSpec: OptimizationProfileSpec,
+    val targetSpec: WasmTargetSpec,
+    val ensureReactorInitialize: Boolean = false,
+    val enableMemory64: Boolean = false,
+    val enableThreads: Boolean = false,
+    /** Optional complete replacement for the `wasm-opt` argument list (bypasses [BinaryenPassRecipe]). */
+    val customBinaryenArgs: List<String>? = null,
+    /** Tracks whether [trapsNeverHappen] was explicitly forced to `true` via [OptimizationOverrides]. */
+    val explicitTrapsNeverHappen: Boolean = false,
+) : Serializable {
+    /** Matching built-in [OptimizationProfile] preset for [profileSpec], or `null` for custom specs. */
+    val profile: OptimizationProfile?
+        get() = OptimizationProfile.entries.firstOrNull { it.cliName == profileSpec.cliName && it.toSpec() == profileSpec }
+
+    /** Matching built-in [WasmRuntimeTarget] preset for [targetSpec], or `null` for custom specs. */
+    val runtimeTarget: WasmRuntimeTarget?
+        get() = WasmRuntimeTarget.entries.firstOrNull { it.cliName == targetSpec.cliName && it.toSpec() == targetSpec }
+    /**
+     * Effective `--traps-never-happen` state: automatically `false` when
+     * [useTrapsInsteadOfExceptions] is `true` unless [explicitTrapsNeverHappen] was explicitly
+     * requested.
+     */
+    val effectiveTrapsNeverHappen: Boolean
+        get() = trapsNeverHappen && (!useTrapsInsteadOfExceptions || explicitTrapsNeverHappen)
+
+    val isDebug: Boolean
+        get() = profileSpec.isDebug
+
+    public fun effectiveDropExports(): Set<String> = if (dropComponentModelExports) {
         dropExports + "cabi_realloc"
     } else {
         dropExports
     }
 
-    /** Effective forbidden feature names reflecting both [runtimeTarget] and explicit per-proposal overrides. */
-    fun forbiddenFeatureNames(): Set<String> = buildSet {
-        addAll(runtimeTarget.forbiddenFeatureNames())
+    /** Effective forbidden feature names reflecting both [targetSpec] and explicit per-proposal overrides. */
+    public fun forbiddenFeatureNames(): Set<String> = buildSet {
+        addAll(targetSpec.forbiddenFeatureNames())
         if (enableStackSwitching) remove("stack-switching") else add("stack-switching")
         if (enableSimd) {
             remove("simd")
@@ -291,7 +549,69 @@ data class ResolvedOptimizationSettings(
             add("simd")
             add("relaxed-simd")
         }
-        if (enableTailCalls) remove("tail-call") else if (!runtimeTarget.supportsTailCall) add("tail-call")
+        if (enableTailCalls) remove("tail-call") else add("tail-call")
+        if (enableMemory64) remove("memory64")
+        if (enableThreads) remove("threads")
+    }
+
+    public companion object {
+        /** Canonical single-source-of-truth resolver for enum presets plus [OptimizationOverrides]. */
+        public fun resolve(
+            profile: OptimizationProfile,
+            runtimeTarget: WasmRuntimeTarget,
+            overrides: OptimizationOverrides = OptimizationOverrides(),
+        ): ResolvedOptimizationSettings = resolve(
+            profileSpec = profile.toSpec(),
+            targetSpec = runtimeTarget.toSpec(),
+            overrides = overrides,
+        )
+
+        /** Canonical single-source-of-truth resolver for custom [OptimizationProfileSpec] / [WasmTargetSpec]. */
+        public fun resolve(
+            profileSpec: OptimizationProfileSpec,
+            targetSpec: WasmTargetSpec,
+            overrides: OptimizationOverrides = OptimizationOverrides(),
+        ): ResolvedOptimizationSettings {
+            val trapsInsteadOfExceptions = overrides.useTrapsInsteadOfExceptions ?: profileSpec.useTrapsInsteadOfExceptions
+            val explicitTrapsNeverHappen = overrides.trapsNeverHappen == true
+            val trapsNeverHappen = overrides.trapsNeverHappen ?: (!profileSpec.isDebug && !trapsInsteadOfExceptions)
+            val preservedCustom = overrides.preserveCustomSections +
+                if (overrides.componentEnabled && overrides.preserveComponentTypeSections) {
+                    setOf("component-type:*")
+                } else {
+                    emptySet()
+                }
+            return ResolvedOptimizationSettings(
+                useTrapsInsteadOfExceptions = trapsInsteadOfExceptions,
+                disableArrayRangeChecks = overrides.disableArrayRangeChecks ?: profileSpec.disableArrayRangeChecks,
+                disableDebugInfo = overrides.disableDebugInfo ?: profileSpec.disableDebugInfo,
+                disableKClassFqn = overrides.disableKClassFqn ?: profileSpec.disableKClassFqn,
+                enableTailCalls = overrides.enableTailCalls ?: (profileSpec.enableTailCalls && targetSpec.supportsTailCall),
+                enableStackSwitching = overrides.enableStackSwitching ?: targetSpec.supportsStackSwitching,
+                enableSimd = overrides.enableSimd ?: targetSpec.supportsSimd,
+                enableAdvancedOptimizations = overrides.enableAdvancedOptimizations ?: profileSpec.enableAdvancedOptimizations,
+                stripPreconditionMessages = overrides.stripPreconditionMessages ?: profileSpec.stripPreconditionMessages,
+                stripAssertions = overrides.stripAssertions ?: profileSpec.stripAssertions,
+                stripCustomSections = overrides.stripCustomSections ?: profileSpec.stripCustomSections,
+                preserveCustomSections = preservedCustom,
+                dropComponentModelExports = overrides.dropComponentModelExports ?: (!overrides.componentEnabled && !profileSpec.isDebug),
+                dropExports = overrides.dropExports,
+                convertStartToInitialize = overrides.convertStartToInitialize,
+                closedWorld = overrides.closedWorld ?: profileSpec.closedWorld,
+                converge = overrides.converge ?: profileSpec.converge,
+                fastMath = overrides.fastMath ?: false,
+                ignoreImplicitTraps = overrides.ignoreImplicitTraps ?: false,
+                trapsNeverHappen = trapsNeverHappen,
+                extraBinaryenArgs = overrides.extraBinaryenArgs,
+                profileSpec = profileSpec,
+                targetSpec = targetSpec,
+                ensureReactorInitialize = overrides.ensureReactorInitialize,
+                enableMemory64 = overrides.enableMemory64 ?: false,
+                enableThreads = overrides.enableThreads ?: false,
+                customBinaryenArgs = overrides.customBinaryenArgs,
+                explicitTrapsNeverHappen = explicitTrapsNeverHappen,
+            )
+        }
     }
 }
 
@@ -299,7 +619,7 @@ data class ResolvedOptimizationSettings(
  * Builds the exact `kotlinc` link flags and Binaryen (`wasm-opt`) argument lists for a
  * [ResolvedOptimizationSettings] instance.
  */
-object BinaryenPipeline {
+public object BinaryenPipeline {
     private val KOTLIN_NO_INLINE_FUNCTIONS: List<String> = listOf(
         "kotlin.wasm.internal.throwValue",
         "kotlin.wasm.internal.getKotlinException",
@@ -307,7 +627,7 @@ object BinaryenPipeline {
     )
 
     /** Compiler flags appended to Kotlin/Wasm compile and link tasks in production/optimized mode. */
-    fun kotlinLinkCompilerArgs(
+    public fun kotlinLinkCompilerArgs(
         settings: ResolvedOptimizationSettings,
         reachabilityDumpPath: String? = null,
         declarationSizesDumpPath: String? = null,
@@ -347,30 +667,27 @@ object BinaryenPipeline {
         }
     }
 
-    /** Feature flags aligned strictly with the selected runtime target. */
-    fun targetFeatureArgs(settings: ResolvedOptimizationSettings): List<String> = buildList {
-        add("--enable-gc")
-        add("--enable-reference-types")
-        add("--enable-bulk-memory")
-        add("--enable-bulk-memory-opt")
-        add("--enable-nontrapping-float-to-int")
-        add("--enable-sign-ext")
-        add("--enable-mutable-globals")
-        if (settings.runtimeTarget.supportsExceptionHandling) {
-            add("--enable-exception-handling")
+    /** Feature flags aligned strictly with [ResolvedOptimizationSettings.targetSpec] and overrides. */
+    public fun targetFeatureArgs(settings: ResolvedOptimizationSettings): List<String> = buildList {
+        val spec = settings.targetSpec
+        if (spec.supportsGc) add("--enable-gc")
+        if (spec.supportsReferenceTypes) add("--enable-reference-types")
+        if (spec.supportsBulkMemory) {
+            add("--enable-bulk-memory")
+            add("--enable-bulk-memory-opt")
         }
-        if (settings.runtimeTarget.supportsMultiValue) {
-            add("--enable-multivalue")
-        }
-        if (settings.enableTailCalls) {
-            add("--enable-tail-call")
-        }
-        if (settings.enableStackSwitching) {
-            add("--enable-stack-switching")
-        }
-        if (settings.enableSimd) {
-            add("--enable-simd")
-        }
+        if (spec.supportsNontrappingFloatToInt) add("--enable-nontrapping-float-to-int")
+        if (spec.supportsSignExt) add("--enable-sign-ext")
+        if (spec.supportsMutableGlobals) add("--enable-mutable-globals")
+        if (spec.supportsExceptionHandling) add("--enable-exception-handling")
+        if (spec.supportsMultiValue) add("--enable-multivalue")
+        if (spec.supportsMultiMemory) add("--enable-multimemory")
+        if (spec.supportsExtendedConst) add("--enable-extended-const")
+        if (settings.enableTailCalls) add("--enable-tail-call")
+        if (settings.enableStackSwitching) add("--enable-stack-switching")
+        if (settings.enableSimd) add("--enable-simd")
+        if (settings.enableMemory64) add("--enable-memory64")
+        if (settings.enableThreads) add("--enable-threads")
     }
 
     /**
@@ -378,145 +695,67 @@ object BinaryenPipeline {
      * removed a leftover dead `start` loader, eliminating the now-unreachable empty stub function
      * and unused WasmGC `rec` type (allowing string-free modules to become pure WebAssembly MVP).
      */
-    fun postPruneCleanupArgs(settings: ResolvedOptimizationSettings): List<String> = buildList {
+    public fun postPruneCleanupArgs(settings: ResolvedOptimizationSettings): List<String> = buildList {
         addAll(targetFeatureArgs(settings))
         add("--remove-unused-module-elements")
         add("--remove-unused-types")
         add("-Oz")
-        if (settings.stripCustomSections) {
-            if (!WasmStripper.matchesCustomSectionPattern("name", settings.preserveCustomSections)) add("--strip-debug")
-            if (!WasmStripper.matchesCustomSectionPattern("producers", settings.preserveCustomSections)) add("--strip-producers")
-            if (!WasmStripper.matchesCustomSectionPattern("target_features", settings.preserveCustomSections)) add("--strip-target-features")
-        }
+        appendStripFlags(settings)
     }
 
     /** Arguments passed to Binaryen's `wasm-opt` binary. */
-    fun wasmOptArgs(settings: ResolvedOptimizationSettings): List<String> = buildList {
-        addAll(targetFeatureArgs(settings))
-
-        if (settings.profile == OptimizationProfile.DEBUG) {
-            add("-O1")
-            addAll(settings.extraBinaryenArgs)
-            return@buildList
-        }
-
-        for (fnName in KOTLIN_NO_INLINE_FUNCTIONS) {
-            if (settings.useTrapsInsteadOfExceptions && fnName == "kotlin.wasm.internal.throwValue") continue
-            add("--no-inline=$fnName")
-        }
+    public fun wasmOptArgs(settings: ResolvedOptimizationSettings): List<String> {
+        settings.customBinaryenArgs?.let { return it }
+        val recipe = settings.profileSpec.binaryenRecipe
         val exportsToDrop = settings.effectiveDropExports().sorted()
-        if (exportsToDrop.isNotEmpty()) {
-            add("--remove-exports")
-            add("--pass-arg=remove-exports@${exportsToDrop.joinToString(",")}")
-        }
-        if (settings.ignoreImplicitTraps) add("--ignore-implicit-traps")
-        if (settings.trapsNeverHappen) add("--traps-never-happen")
-        if (settings.fastMath) add("--fast-math")
-        if (settings.closedWorld) add("--closed-world")
+        return buildList {
+            addAll(targetFeatureArgs(settings))
 
-        when (settings.profile) {
-            OptimizationProfile.DEBUG -> Unit
-            OptimizationProfile.BALANCED -> {
-                add("--generate-global-effects")
-                if (settings.closedWorld) {
-                    add("--type-ssa")
-                    add("-Os")
-                    add("--gufa")
-                    add("--type-merging")
+            if (recipe.debugMode) {
+                if (exportsToDrop.isNotEmpty()) {
+                    add("--remove-exports")
+                    add("--pass-arg=remove-exports@${exportsToDrop.joinToString(",")}")
                 }
-                add("--remove-unused-module-elements")
-                add("--discard-global-effects")
-                add("-Os")
-                add("-Oz")
+                addAll(recipe.epilogueArgs)
+                addAll(settings.extraBinaryenArgs)
+                return@buildList
             }
-            OptimizationProfile.FAST -> {
-                add("--inline-functions-with-loops")
-                add("--generate-global-effects")
-                if (settings.closedWorld) {
-                    add("--type-ssa")
-                    add("-O3")
-                    add("-O3")
-                    add("--gufa")
-                    add("-O3")
-                    add("--type-merging")
-                }
-                add("--remove-unused-module-elements")
-                add("--discard-global-effects")
-                add("-O3")
-                add("-Oz")
+
+            for (fnName in KOTLIN_NO_INLINE_FUNCTIONS) {
+                if (settings.useTrapsInsteadOfExceptions && fnName == "kotlin.wasm.internal.throwValue") continue
+                add("--no-inline=$fnName")
             }
-            OptimizationProfile.TINY -> {
-                add("--generate-global-effects")
-                if (settings.closedWorld) {
-                    add("--type-ssa")
-                    add("-Oz")
-                    add("--gufa-optimizing")
-                    add("-Oz")
-                    add("--type-merging")
-                    add("--type-finalizing")
-                    add("--unsubtyping")
-                    add("--signature-pruning")
-                    add("--signature-refining")
-                    add("--cfp")
-                }
-                add("--dae-optimizing")
-                add("--optimize-casts")
-                add("--remove-unused-types")
-                add("--dce")
-                add("--vacuum")
-                add("--remove-unused-module-elements")
-                add("--remove-unused-names")
-                add("--merge-blocks")
-                add("--merge-locals")
-                add("--duplicate-function-elimination")
-                add("--duplicate-import-elimination")
-                if (settings.closedWorld) {
-                    add("--gufa-optimizing")
-                    add("-Oz")
-                    add("--remove-unused-module-elements")
-                    add("--remove-unused-types")
-                }
-                add("--discard-global-effects")
-                add("-Oz")
+            if (exportsToDrop.isNotEmpty()) {
+                add("--remove-exports")
+                add("--pass-arg=remove-exports@${exportsToDrop.joinToString(",")}")
             }
-            OptimizationProfile.ULTRA_TINY -> {
-                add("--low-memory-unused")
-                add("--generate-global-effects")
-                if (settings.closedWorld) {
-                    add("--type-ssa")
-                    add("-Oz")
-                    add("--gufa-optimizing")
-                    add("-Oz")
-                    add("--type-merging")
-                    add("--type-finalizing")
-                    add("--unsubtyping")
-                    add("--signature-pruning")
-                    add("--signature-refining")
-                    add("--cfp")
-                }
-                add("--dae-optimizing")
-                add("--optimize-casts")
-                add("--remove-unused-types")
-                add("--dce")
-                add("--vacuum")
-                add("--remove-unused-module-elements")
-                add("--remove-unused-names")
-                add("--merge-blocks")
-                add("--merge-locals")
-                add("--duplicate-function-elimination")
-                add("--duplicate-import-elimination")
-                add("--discard-global-effects")
+            if (settings.ignoreImplicitTraps) add("--ignore-implicit-traps")
+            if (settings.effectiveTrapsNeverHappen) add("--traps-never-happen")
+            if (settings.fastMath) add("--fast-math")
+            if (settings.closedWorld) add("--closed-world")
+
+            addAll(recipe.preludeArgs)
+            if (settings.closedWorld) {
+                addAll(recipe.closedWorldArgs)
+            }
+            addAll(recipe.mainArgs)
+            if (settings.closedWorld) {
+                addAll(recipe.closedWorldPostArgs)
+            }
+            addAll(recipe.postGlobalEffectsArgs)
+            if (settings.converge) {
                 add("--converge")
-                add("-Oz")
             }
+            addAll(recipe.epilogueArgs)
+            appendStripFlags(settings)
+            addAll(settings.extraBinaryenArgs)
         }
+    }
 
-        if (settings.stripCustomSections) {
-            if (!WasmStripper.matchesCustomSectionPattern("name", settings.preserveCustomSections)) add("--strip-debug")
-            if (!WasmStripper.matchesCustomSectionPattern("producers", settings.preserveCustomSections)) add("--strip-producers")
-            if (!WasmStripper.matchesCustomSectionPattern("target_features", settings.preserveCustomSections)) add("--strip-target-features")
-        }
-
-        addAll(settings.extraBinaryenArgs)
+    private fun MutableList<String>.appendStripFlags(settings: ResolvedOptimizationSettings) {
+        if (!settings.stripCustomSections) return
+        if (!WasmStripper.matchesCustomSectionPattern("name", settings.preserveCustomSections)) add("--strip-debug")
+        if (!WasmStripper.matchesCustomSectionPattern("producers", settings.preserveCustomSections)) add("--strip-producers")
+        if (!WasmStripper.matchesCustomSectionPattern("target_features", settings.preserveCustomSections)) add("--strip-target-features")
     }
 }
