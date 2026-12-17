@@ -1,6 +1,9 @@
 import org.gradle.api.publish.PublishingExtension
 import org.gradle.api.publish.maven.MavenPublication
 import org.gradle.jvm.tasks.Jar
+import org.jetbrains.kotlin.gradle.dsl.KotlinProjectExtension
+import org.jetbrains.kotlin.gradle.dsl.abi.ExperimentalAbiValidation
+import org.jetbrains.kotlin.gradle.plugin.KotlinBasePlugin
 
 plugins {
     base
@@ -17,6 +20,13 @@ val rootLicenseFile = layout.projectDirectory.file("LICENSE")
 
 subprojects {
     apply(plugin = "maven-publish")
+    plugins.withType<KotlinBasePlugin>().configureEach {
+        extensions.configure<KotlinProjectExtension> {
+            explicitApi()
+            @OptIn(ExperimentalAbiValidation::class)
+            abiValidation()
+        }
+    }
     tasks.withType<JavaCompile>().configureEach {
         options.release.set(21)
     }

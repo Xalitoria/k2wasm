@@ -1,0 +1,85 @@
+public final class com/xalitoria/k2wasm/compiler/DiagnosticMode : java/lang/Enum {
+	public static final field Companion Lcom/xalitoria/k2wasm/compiler/DiagnosticMode$Companion;
+	public static final field ERROR Lcom/xalitoria/k2wasm/compiler/DiagnosticMode;
+	public static final field OFF Lcom/xalitoria/k2wasm/compiler/DiagnosticMode;
+	public static final field WARN Lcom/xalitoria/k2wasm/compiler/DiagnosticMode;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/xalitoria/k2wasm/compiler/DiagnosticMode;
+	public static fun values ()[Lcom/xalitoria/k2wasm/compiler/DiagnosticMode;
+}
+
+public final class com/xalitoria/k2wasm/compiler/DiagnosticMode$Companion {
+	public final fun parse (Ljava/lang/String;)Lcom/xalitoria/k2wasm/compiler/DiagnosticMode;
+}
+
+public final class com/xalitoria/k2wasm/compiler/K2WasmCommandLineProcessor : org/jetbrains/kotlin/compiler/plugin/CommandLineProcessor {
+	public fun <init> ()V
+	public fun appendList (Lorg/jetbrains/kotlin/config/CompilerConfiguration;Lorg/jetbrains/kotlin/config/CompilerConfigurationKey;Ljava/lang/Object;)V
+	public fun appendList (Lorg/jetbrains/kotlin/config/CompilerConfiguration;Lorg/jetbrains/kotlin/config/CompilerConfigurationKey;Ljava/util/List;)V
+	public fun applyOptionsFrom (Lorg/jetbrains/kotlin/config/CompilerConfiguration;Ljava/util/Map;Ljava/util/Collection;)V
+	public fun getPluginId ()Ljava/lang/String;
+	public fun getPluginOptions ()Ljava/util/Collection;
+	public fun processOption (Lorg/jetbrains/kotlin/compiler/plugin/AbstractCliOption;Ljava/lang/String;Lorg/jetbrains/kotlin/config/CompilerConfiguration;)V
+}
+
+public final class com/xalitoria/k2wasm/compiler/K2WasmCompilerConfig {
+	public fun <init> ()V
+	public fun <init> (ZZZLcom/xalitoria/k2wasm/compiler/DiagnosticMode;Lcom/xalitoria/k2wasm/compiler/DiagnosticMode;Ljava/util/List;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (ZZZLcom/xalitoria/k2wasm/compiler/DiagnosticMode;Lcom/xalitoria/k2wasm/compiler/DiagnosticMode;Ljava/util/List;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Z
+	public final fun component2 ()Z
+	public final fun component3 ()Z
+	public final fun component4 ()Lcom/xalitoria/k2wasm/compiler/DiagnosticMode;
+	public final fun component5 ()Lcom/xalitoria/k2wasm/compiler/DiagnosticMode;
+	public final fun component6 ()Ljava/util/List;
+	public final fun component7 ()Ljava/util/List;
+	public final fun component8 ()Ljava/lang/String;
+	public final fun component9 ()Ljava/lang/String;
+	public final fun copy (ZZZLcom/xalitoria/k2wasm/compiler/DiagnosticMode;Lcom/xalitoria/k2wasm/compiler/DiagnosticMode;Ljava/util/List;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;)Lcom/xalitoria/k2wasm/compiler/K2WasmCompilerConfig;
+	public static synthetic fun copy$default (Lcom/xalitoria/k2wasm/compiler/K2WasmCompilerConfig;ZZZLcom/xalitoria/k2wasm/compiler/DiagnosticMode;Lcom/xalitoria/k2wasm/compiler/DiagnosticMode;Ljava/util/List;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcom/xalitoria/k2wasm/compiler/K2WasmCompilerConfig;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAllocatingApiPrefixes ()Ljava/util/List;
+	public final fun getEnabled ()Z
+	public final fun getForbiddenApiMode ()Lcom/xalitoria/k2wasm/compiler/DiagnosticMode;
+	public final fun getForbiddenApiPrefixes ()Ljava/util/List;
+	public final fun getMetadataFragmentsDirPath ()Ljava/lang/String;
+	public final fun getMetadataOutputPath ()Ljava/lang/String;
+	public final fun getNoAllocMode ()Lcom/xalitoria/k2wasm/compiler/DiagnosticMode;
+	public final fun getStripAssertions ()Z
+	public final fun getStripPreconditionMessages ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/xalitoria/k2wasm/compiler/K2WasmCompilerPluginRegistrar : org/jetbrains/kotlin/compiler/plugin/CompilerPluginRegistrar {
+	public fun <init> ()V
+	public fun getPluginId ()Ljava/lang/String;
+	public fun getSupportsK2 ()Z
+	public fun registerExtensions (Lorg/jetbrains/kotlin/compiler/plugin/CompilerPluginRegistrar$ExtensionStorage;Lorg/jetbrains/kotlin/config/CompilerConfiguration;)V
+}
+
+public final class com/xalitoria/k2wasm/compiler/K2WasmConfigurationKeys {
+	public static final field INSTANCE Lcom/xalitoria/k2wasm/compiler/K2WasmConfigurationKeys;
+	public static final field OPT_ALLOCATING_API_PREFIX Ljava/lang/String;
+	public static final field OPT_ENABLED Ljava/lang/String;
+	public static final field OPT_FORBIDDEN_API_MODE Ljava/lang/String;
+	public static final field OPT_FORBIDDEN_API_PREFIX Ljava/lang/String;
+	public static final field OPT_METADATA_FRAGMENTS_DIR Ljava/lang/String;
+	public static final field OPT_METADATA_OUTPUT Ljava/lang/String;
+	public static final field OPT_NO_ALLOC_MODE Ljava/lang/String;
+	public static final field OPT_STRIP_ASSERTIONS Ljava/lang/String;
+	public static final field OPT_STRIP_PRECONDITION_MESSAGES Ljava/lang/String;
+	public static final field PLUGIN_ID Ljava/lang/String;
+	public final fun fromConfiguration (Lorg/jetbrains/kotlin/config/CompilerConfiguration;)Lcom/xalitoria/k2wasm/compiler/K2WasmCompilerConfig;
+	public final fun getALLOCATING_API_PREFIXES ()Lorg/jetbrains/kotlin/config/CompilerConfigurationKey;
+	public final fun getENABLED ()Lorg/jetbrains/kotlin/config/CompilerConfigurationKey;
+	public final fun getFORBIDDEN_API_MODE ()Lorg/jetbrains/kotlin/config/CompilerConfigurationKey;
+	public final fun getFORBIDDEN_API_PREFIXES ()Lorg/jetbrains/kotlin/config/CompilerConfigurationKey;
+	public final fun getMETADATA_FRAGMENTS_DIR_PATH ()Lorg/jetbrains/kotlin/config/CompilerConfigurationKey;
+	public final fun getMETADATA_OUTPUT_PATH ()Lorg/jetbrains/kotlin/config/CompilerConfigurationKey;
+	public final fun getNO_ALLOC_MODE ()Lorg/jetbrains/kotlin/config/CompilerConfigurationKey;
+	public final fun getSTRIP_ASSERTIONS ()Lorg/jetbrains/kotlin/config/CompilerConfigurationKey;
+	public final fun getSTRIP_PRECONDITION_MESSAGES ()Lorg/jetbrains/kotlin/config/CompilerConfigurationKey;
+	public final fun normalizePrefix (Ljava/lang/String;)Ljava/lang/String;
+}
+

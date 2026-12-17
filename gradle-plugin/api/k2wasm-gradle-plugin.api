@@ -1,0 +1,494 @@
+public abstract class com/xalitoria/k2wasm/gradle/BundleExtension {
+	public fun <init> (Lorg/gradle/api/model/ObjectFactory;Lorg/gradle/api/file/ProjectLayout;)V
+	public final fun forbidPathPrefix ([Ljava/lang/String;)V
+	public final fun getAbiDescriptorEntryName ()Lorg/gradle/api/provider/Property;
+	public final fun getCompressionLevel ()Lorg/gradle/api/provider/Property;
+	public final fun getEmitSha256 ()Lorg/gradle/api/provider/Property;
+	public final fun getEnabled ()Lorg/gradle/api/provider/Property;
+	public final fun getEntryName ()Lorg/gradle/api/provider/Property;
+	public final fun getForbiddenArchivePrefixes ()Lorg/gradle/api/provider/SetProperty;
+	public final fun getIncludeAbiDescriptor ()Lorg/gradle/api/provider/Property;
+	public final fun getOutputFile ()Lorg/gradle/api/file/RegularFileProperty;
+	public final fun include (Ljava/io/File;Ljava/lang/String;)V
+	public final fun include (Ljava/lang/String;Ljava/lang/String;)V
+	public final fun include (Lorg/gradle/api/file/FileCollection;Ljava/lang/String;)V
+	public static synthetic fun include$default (Lcom/xalitoria/k2wasm/gradle/BundleExtension;Ljava/io/File;Ljava/lang/String;ILjava/lang/Object;)V
+	public static synthetic fun include$default (Lcom/xalitoria/k2wasm/gradle/BundleExtension;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)V
+	public static synthetic fun include$default (Lcom/xalitoria/k2wasm/gradle/BundleExtension;Lorg/gradle/api/file/FileCollection;Ljava/lang/String;ILjava/lang/Object;)V
+	public final fun includeDirectory (Lorg/gradle/api/provider/Provider;Ljava/lang/String;)V
+	public static synthetic fun includeDirectory$default (Lcom/xalitoria/k2wasm/gradle/BundleExtension;Lorg/gradle/api/provider/Provider;Ljava/lang/String;ILjava/lang/Object;)V
+	public final fun includeRegularFile (Lorg/gradle/api/provider/Provider;Ljava/lang/String;)V
+	public static synthetic fun includeRegularFile$default (Lcom/xalitoria/k2wasm/gradle/BundleExtension;Lorg/gradle/api/provider/Provider;Ljava/lang/String;ILjava/lang/Object;)V
+}
+
+public final class com/xalitoria/k2wasm/gradle/BundleSourceEntry : java/io/Serializable {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;)Lcom/xalitoria/k2wasm/gradle/BundleSourceEntry;
+	public static synthetic fun copy$default (Lcom/xalitoria/k2wasm/gradle/BundleSourceEntry;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcom/xalitoria/k2wasm/gradle/BundleSourceEntry;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getArchivePrefix ()Ljava/lang/String;
+	public final fun getSourcePath ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/xalitoria/k2wasm/gradle/ComponentAdapterEntry : java/io/Serializable {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;)Lcom/xalitoria/k2wasm/gradle/ComponentAdapterEntry;
+	public static synthetic fun copy$default (Lcom/xalitoria/k2wasm/gradle/ComponentAdapterEntry;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcom/xalitoria/k2wasm/gradle/ComponentAdapterEntry;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAdapterPath ()Ljava/lang/String;
+	public final fun getModuleName ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract class com/xalitoria/k2wasm/gradle/ComponentExtension {
+	public fun <init> (Lorg/gradle/api/model/ObjectFactory;Lorg/gradle/api/file/ProjectLayout;Lorg/gradle/api/provider/ProviderFactory;)V
+	public final fun adapt (Ljava/io/File;)V
+	public final fun adapt (Ljava/lang/String;)V
+	public final fun adapt (Ljava/lang/String;Ljava/io/File;)V
+	public final fun adapt (Ljava/lang/String;Ljava/lang/String;)V
+	public final fun adapt (Ljava/lang/String;Lorg/gradle/api/provider/Provider;)V
+	public final fun adapt (Lorg/gradle/api/provider/Provider;)V
+	public final fun encoding (Ljava/lang/String;)V
+	public final fun getEffectiveWasmToolsExecutable ()Lorg/gradle/api/provider/Provider;
+	public final fun getEmitSha256 ()Lorg/gradle/api/provider/Property;
+	public final fun getEnabled ()Lorg/gradle/api/provider/Property;
+	public final fun getEncoding ()Lorg/gradle/api/provider/Property;
+	public final fun getExtraEmbedArgs ()Lorg/gradle/api/provider/ListProperty;
+	public final fun getExtraNewArgs ()Lorg/gradle/api/provider/ListProperty;
+	public final fun getOutputFile ()Lorg/gradle/api/file/RegularFileProperty;
+	public final fun getPackComponent ()Lorg/gradle/api/provider/Property;
+	public final fun getPreserveComponentTypeSections ()Lorg/gradle/api/provider/Property;
+	public final fun getValidate ()Lorg/gradle/api/provider/Property;
+	public final fun getValidateFeatures ()Lorg/gradle/api/provider/ListProperty;
+	public final fun getWasmToolsExecutable ()Lorg/gradle/api/provider/Property;
+	public final fun getWireIntoCheck ()Lorg/gradle/api/provider/Property;
+	public final fun getWitDirectory ()Lorg/gradle/api/file/DirectoryProperty;
+	public final fun getWitFeatures ()Lorg/gradle/api/provider/ListProperty;
+	public final fun getWitFile ()Lorg/gradle/api/file/RegularFileProperty;
+	public final fun getWorld ()Lorg/gradle/api/provider/Property;
+	public final fun wit (Ljava/io/File;)V
+	public final fun wit (Ljava/lang/String;)V
+	public final fun witDir (Ljava/io/File;)V
+	public final fun witDir (Ljava/lang/String;)V
+	public final fun witDir (Lorg/gradle/api/provider/Provider;)V
+	public final fun witFile (Ljava/io/File;)V
+	public final fun witFile (Ljava/lang/String;)V
+	public final fun witFile (Lorg/gradle/api/provider/Provider;)V
+}
+
+public abstract class com/xalitoria/k2wasm/gradle/ContractExtension {
+	public fun <init> (Lorg/gradle/api/model/ObjectFactory;)V
+	public final fun allowImport (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public static synthetic fun allowImport$default (Lcom/xalitoria/k2wasm/gradle/ContractExtension;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)V
+	public final fun allowImportModule ([Ljava/lang/String;)V
+	public final fun allowImports (Ljava/lang/String;Ljava/util/Map;)V
+	public final fun allowImports (Ljava/lang/String;[Ljava/lang/String;)V
+	public final fun allowSafeWasiPreview1 ()V
+	public final fun expectImportSignature (Ljava/lang/String;Ljava/lang/String;)V
+	public final fun expectImportSignature (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public final fun forbidFeature ([Ljava/lang/String;)V
+	public final fun getAllowIncompleteFeatureScan ()Lorg/gradle/api/provider/Property;
+	public final fun getAllowedCustomSections ()Lorg/gradle/api/provider/SetProperty;
+	public final fun getAllowedImportModules ()Lorg/gradle/api/provider/SetProperty;
+	public final fun getAllowedImports ()Lorg/gradle/api/provider/MapProperty;
+	public final fun getCustomRules ()Lorg/gradle/api/provider/ListProperty;
+	public final fun getExpectedImportSignatures ()Lorg/gradle/api/provider/MapProperty;
+	public final fun getForbidCustomSections ()Lorg/gradle/api/provider/Property;
+	public final fun getForbidStartSection ()Lorg/gradle/api/provider/Property;
+	public final fun getForbiddenFeatures ()Lorg/gradle/api/provider/SetProperty;
+	public final fun getForbiddenImportModules ()Lorg/gradle/api/provider/SetProperty;
+	public final fun getForbiddenImports ()Lorg/gradle/api/provider/SetProperty;
+	public final fun getMaxCompressedBytes ()Lorg/gradle/api/provider/Property;
+	public final fun getMaxInitFuel ()Lorg/gradle/api/provider/Property;
+	public final fun getMaxInitialMemoryPages ()Lorg/gradle/api/provider/Property;
+	public final fun getMaxRawBytes ()Lorg/gradle/api/provider/Property;
+	public final fun getRequireDocumentedCapabilities ()Lorg/gradle/api/provider/Property;
+	public final fun getRequireMemoryExport ()Lorg/gradle/api/provider/Property;
+	public final fun getRequireReactorInitialize ()Lorg/gradle/api/provider/Property;
+	public final fun getRequiredExportSignatures ()Lorg/gradle/api/provider/MapProperty;
+	public final fun getRequiredExports ()Lorg/gradle/api/provider/MapProperty;
+	public final fun getStrictInDebug ()Lorg/gradle/api/provider/Property;
+	public final fun requireExport (Ljava/lang/String;Lcom/xalitoria/k2wasm/core/WasmEntityKind;Ljava/lang/String;)V
+	public final fun requireExport (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public static synthetic fun requireExport$default (Lcom/xalitoria/k2wasm/gradle/ContractExtension;Ljava/lang/String;Lcom/xalitoria/k2wasm/core/WasmEntityKind;Ljava/lang/String;ILjava/lang/Object;)V
+	public static synthetic fun requireExport$default (Lcom/xalitoria/k2wasm/gradle/ContractExtension;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)V
+	public final fun rule (Lcom/xalitoria/k2wasm/core/WasmContractRule;)V
+}
+
+public abstract class com/xalitoria/k2wasm/gradle/IrOptionsExtension {
+	public fun <init> (Lorg/gradle/api/model/ObjectFactory;)V
+	public final fun forbidApi ([Ljava/lang/String;)V
+	public final fun forbiddenApiMode (Ljava/lang/String;)V
+	public final fun getAllocatingApiPrefixes ()Lorg/gradle/api/provider/ListProperty;
+	public final fun getApplyToTests ()Lorg/gradle/api/provider/Property;
+	public final fun getEnabled ()Lorg/gradle/api/provider/Property;
+	public final fun getForbiddenApiMode ()Lorg/gradle/api/provider/Property;
+	public final fun getForbiddenApiPrefixes ()Lorg/gradle/api/provider/ListProperty;
+	public final fun getNoAllocMode ()Lorg/gradle/api/provider/Property;
+	public final fun getStripAssertions ()Lorg/gradle/api/provider/Property;
+	public final fun getStripPreconditionMessages ()Lorg/gradle/api/provider/Property;
+	public final fun noAllocForbidApi ([Ljava/lang/String;)V
+	public final fun noAllocMode (Ljava/lang/String;)V
+}
+
+public abstract class com/xalitoria/k2wasm/gradle/K2WasmExtension {
+	public fun <init> (Lorg/gradle/api/model/ObjectFactory;Lorg/gradle/api/file/ProjectLayout;Lorg/gradle/api/provider/ProviderFactory;Ljava/lang/String;)V
+	public final fun binaryKind (Ljava/lang/String;)V
+	public final fun binaryPass (Lcom/xalitoria/k2wasm/core/WasmBinaryPass;)V
+	public final fun bloatHintRule (Lcom/xalitoria/k2wasm/core/BloatHintRule;)V
+	public final fun bundle (Lorg/gradle/api/Action;)V
+	public final fun component (Lorg/gradle/api/Action;)V
+	public final fun contract (Lorg/gradle/api/Action;)V
+	public final fun enableJvmTests ()V
+	public final fun getAddRuntimeDependency ()Lorg/gradle/api/provider/Property;
+	public final fun getAutoOptInWasmInterop ()Lorg/gradle/api/provider/Property;
+	public final fun getBaselineReportFile ()Lorg/gradle/api/file/RegularFileProperty;
+	public final fun getBinaryKind ()Lorg/gradle/api/provider/Property;
+	public final fun getBundle ()Lcom/xalitoria/k2wasm/gradle/BundleExtension;
+	public final fun getClosedWorld ()Lorg/gradle/api/provider/Property;
+	public final fun getComponent ()Lcom/xalitoria/k2wasm/gradle/ComponentExtension;
+	public final fun getConfigureWasmtimeTestRunner ()Lorg/gradle/api/provider/Property;
+	public final fun getContract ()Lcom/xalitoria/k2wasm/gradle/ContractExtension;
+	public final fun getConverge ()Lorg/gradle/api/provider/Property;
+	public final fun getConvertStartToInitialize ()Lorg/gradle/api/provider/Property;
+	public final fun getCustomBinaryenArgs ()Lorg/gradle/api/provider/ListProperty;
+	public final fun getCustomProfileSpec ()Lorg/gradle/api/provider/Property;
+	public final fun getCustomTargetSpec ()Lorg/gradle/api/provider/Property;
+	public final fun getDisableArrayRangeChecks ()Lorg/gradle/api/provider/Property;
+	public final fun getDisableDebugInfo ()Lorg/gradle/api/provider/Property;
+	public final fun getDisableKClassFqn ()Lorg/gradle/api/provider/Property;
+	public final fun getDropComponentModelExports ()Lorg/gradle/api/provider/Property;
+	public final fun getDropExports ()Lorg/gradle/api/provider/SetProperty;
+	public final fun getDumpIrSizes ()Lorg/gradle/api/provider/Property;
+	public final fun getEffectiveBaselineReportFile ()Lorg/gradle/api/provider/Provider;
+	public final fun getEffectiveConfigureWasmtimeTestRunner ()Lorg/gradle/api/provider/Provider;
+	public final fun getEffectiveProfile ()Lorg/gradle/api/provider/Provider;
+	public final fun getEffectiveRuntimeTarget ()Lorg/gradle/api/provider/Provider;
+	public final fun getEffectiveSymbolMap ()Lorg/gradle/api/provider/Provider;
+	public final fun getEffectiveTargetName ()Lorg/gradle/api/provider/Provider;
+	public final fun getEffectiveWasmOptExecutable ()Lorg/gradle/api/provider/Provider;
+	public final fun getEmitSha256 ()Lorg/gradle/api/provider/Property;
+	public final fun getEmitSymbolMap ()Lorg/gradle/api/provider/Property;
+	public final fun getEnableAdvancedOptimizations ()Lorg/gradle/api/provider/Property;
+	public final fun getEnableMemory64 ()Lorg/gradle/api/provider/Property;
+	public final fun getEnableSimd ()Lorg/gradle/api/provider/Property;
+	public final fun getEnableStackSwitching ()Lorg/gradle/api/provider/Property;
+	public final fun getEnableTailCalls ()Lorg/gradle/api/provider/Property;
+	public final fun getEnableThreads ()Lorg/gradle/api/provider/Property;
+	public final fun getEnsureReactorInitialize ()Lorg/gradle/api/provider/Property;
+	public final fun getExtraBinaryPasses ()Lorg/gradle/api/provider/ListProperty;
+	public final fun getExtraBinaryenArgs ()Lorg/gradle/api/provider/ListProperty;
+	public final fun getExtraBloatHintRules ()Lorg/gradle/api/provider/ListProperty;
+	public final fun getFastMath ()Lorg/gradle/api/provider/Property;
+	public final fun getIgnoreImplicitTraps ()Lorg/gradle/api/provider/Property;
+	public final fun getIr ()Lcom/xalitoria/k2wasm/gradle/IrOptionsExtension;
+	public final fun getMaxCompressedRegressionBytes ()Lorg/gradle/api/provider/Property;
+	public final fun getMaxRawRegressionBytes ()Lorg/gradle/api/provider/Property;
+	public final fun getModuleName ()Lorg/gradle/api/provider/Property;
+	public final fun getOutputDirectory ()Lorg/gradle/api/file/DirectoryProperty;
+	public final fun getOutputFileName ()Lorg/gradle/api/provider/Property;
+	public final fun getPreserveCustomSections ()Lorg/gradle/api/provider/SetProperty;
+	public final fun getProfile ()Lorg/gradle/api/provider/Property;
+	public final fun getRunBinaryen ()Lorg/gradle/api/provider/Property;
+	public final fun getRuntimeTarget ()Lorg/gradle/api/provider/Property;
+	public final fun getStripCustomSections ()Lorg/gradle/api/provider/Property;
+	public final fun getTargetName ()Lorg/gradle/api/provider/Property;
+	public final fun getTrapsNeverHappen ()Lorg/gradle/api/provider/Property;
+	public final fun getUseTrapsInsteadOfExceptions ()Lorg/gradle/api/provider/Property;
+	public final fun getVerify ()Lcom/xalitoria/k2wasm/gradle/VerifyExtension;
+	public final fun getWasmOptExecutable ()Lorg/gradle/api/provider/Property;
+	public final fun getWireIntoCheck ()Lorg/gradle/api/provider/Property;
+	public final fun ir (Lorg/gradle/api/Action;)V
+	public final fun profile (Ljava/lang/String;)V
+	public final fun runtimeTarget (Ljava/lang/String;)V
+	public final fun strictReactor (Z)V
+	public static synthetic fun strictReactor$default (Lcom/xalitoria/k2wasm/gradle/K2WasmExtension;ZILjava/lang/Object;)V
+	public final fun verify (Lorg/gradle/api/Action;)V
+	public final fun wasmComponent (ZZ)V
+	public static synthetic fun wasmComponent$default (Lcom/xalitoria/k2wasm/gradle/K2WasmExtension;ZZILjava/lang/Object;)V
+}
+
+public final class com/xalitoria/k2wasm/gradle/K2WasmPlugin : org/jetbrains/kotlin/gradle/plugin/KotlinCompilerPluginSupportPlugin {
+	public fun <init> ()V
+	public synthetic fun apply (Ljava/lang/Object;)V
+	public fun apply (Lorg/gradle/api/Project;)V
+	public fun applyToCompilation (Lorg/jetbrains/kotlin/gradle/plugin/KotlinCompilation;)Lorg/gradle/api/provider/Provider;
+	public fun getCompilerPluginId ()Ljava/lang/String;
+	public fun getPluginArtifact ()Lorg/jetbrains/kotlin/gradle/plugin/SubpluginArtifact;
+	public fun isApplicable (Lorg/jetbrains/kotlin/gradle/plugin/KotlinCompilation;)Z
+}
+
+public final class com/xalitoria/k2wasm/gradle/SmokeCallConfig : java/io/Serializable {
+	public fun <init> (Ljava/lang/String;Ljava/util/List;Ljava/lang/Integer;ZLjava/lang/Long;Ljava/util/List;Lcom/xalitoria/k2wasm/core/WasmValue;Ljava/util/List;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/util/List;Ljava/lang/Integer;ZLjava/lang/Long;Ljava/util/List;Lcom/xalitoria/k2wasm/core/WasmValue;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/util/List;
+	public final fun component3 ()Ljava/lang/Integer;
+	public final fun component4 ()Z
+	public final fun component5 ()Ljava/lang/Long;
+	public final fun component6 ()Ljava/util/List;
+	public final fun component7 ()Lcom/xalitoria/k2wasm/core/WasmValue;
+	public final fun component8 ()Ljava/util/List;
+	public final fun copy (Ljava/lang/String;Ljava/util/List;Ljava/lang/Integer;ZLjava/lang/Long;Ljava/util/List;Lcom/xalitoria/k2wasm/core/WasmValue;Ljava/util/List;)Lcom/xalitoria/k2wasm/gradle/SmokeCallConfig;
+	public static synthetic fun copy$default (Lcom/xalitoria/k2wasm/gradle/SmokeCallConfig;Ljava/lang/String;Ljava/util/List;Ljava/lang/Integer;ZLjava/lang/Long;Ljava/util/List;Lcom/xalitoria/k2wasm/core/WasmValue;Ljava/util/List;ILjava/lang/Object;)Lcom/xalitoria/k2wasm/gradle/SmokeCallConfig;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getExpectTrap ()Z
+	public final fun getExpectedHostCalls ()Ljava/util/List;
+	public final fun getExpectedI32 ()Ljava/lang/Integer;
+	public final fun getExpectedValue ()Lcom/xalitoria/k2wasm/core/WasmValue;
+	public final fun getExportName ()Ljava/lang/String;
+	public final fun getIntArgs ()Ljava/util/List;
+	public final fun getMaxFuel ()Ljava/lang/Long;
+	public final fun getWasmArgs ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/xalitoria/k2wasm/gradle/SmokeCallExpectationsBuilder {
+	public fun <init> ()V
+	public final fun anyArg ()Lcom/xalitoria/k2wasm/core/WasmValue;
+	public final fun expectCall (Ljava/lang/String;Ljava/util/List;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Integer;[B)V
+	public static synthetic fun expectCall$default (Lcom/xalitoria/k2wasm/gradle/SmokeCallExpectationsBuilder;Ljava/lang/String;Ljava/util/List;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Integer;[BILjava/lang/Object;)V
+	public final fun expectCallHex (Ljava/lang/String;Ljava/lang/String;IILjava/util/List;Ljava/lang/Integer;)V
+	public static synthetic fun expectCallHex$default (Lcom/xalitoria/k2wasm/gradle/SmokeCallExpectationsBuilder;Ljava/lang/String;Ljava/lang/String;IILjava/util/List;Ljava/lang/Integer;ILjava/lang/Object;)V
+	public final fun expectNoCall (Ljava/lang/String;Ljava/util/List;)V
+	public static synthetic fun expectNoCall$default (Lcom/xalitoria/k2wasm/gradle/SmokeCallExpectationsBuilder;Ljava/lang/String;Ljava/util/List;ILjava/lang/Object;)V
+	public final fun f32 (F)Lcom/xalitoria/k2wasm/core/WasmValue;
+	public final fun f64 (D)Lcom/xalitoria/k2wasm/core/WasmValue;
+	public final fun i32 (I)Lcom/xalitoria/k2wasm/core/WasmValue;
+	public final fun i64 (J)Lcom/xalitoria/k2wasm/core/WasmValue;
+}
+
+public abstract class com/xalitoria/k2wasm/gradle/VerifyExtension {
+	public fun <init> (Lorg/gradle/api/model/ObjectFactory;)V
+	public final fun anyArg ()Lcom/xalitoria/k2wasm/core/WasmValue;
+	public final fun expectCall (Ljava/lang/String;Ljava/util/List;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Integer;[B)V
+	public static synthetic fun expectCall$default (Lcom/xalitoria/k2wasm/gradle/VerifyExtension;Ljava/lang/String;Ljava/util/List;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Integer;[BILjava/lang/Object;)V
+	public final fun expectCallHex (Ljava/lang/String;Ljava/lang/String;IILjava/util/List;Ljava/lang/Integer;)V
+	public static synthetic fun expectCallHex$default (Lcom/xalitoria/k2wasm/gradle/VerifyExtension;Ljava/lang/String;Ljava/lang/String;IILjava/util/List;Ljava/lang/Integer;ILjava/lang/Object;)V
+	public final fun expectNoCall (Ljava/lang/String;Ljava/util/List;)V
+	public static synthetic fun expectNoCall$default (Lcom/xalitoria/k2wasm/gradle/VerifyExtension;Ljava/lang/String;Ljava/util/List;ILjava/lang/Object;)V
+	public final fun f32 (F)Lcom/xalitoria/k2wasm/core/WasmValue;
+	public final fun f64 (D)Lcom/xalitoria/k2wasm/core/WasmValue;
+	public final fun getAutoProvisionImportedMemory ()Lorg/gradle/api/provider/Property;
+	public final fun getAutoStubHostImports ()Lorg/gradle/api/provider/Property;
+	public final fun getCustomHostImports ()Lorg/gradle/api/provider/MapProperty;
+	public final fun getEnabled ()Lorg/gradle/api/provider/Property;
+	public final fun getEnforceFuelBudgets ()Lorg/gradle/api/provider/Property;
+	public final fun getExpectedHostCalls ()Lorg/gradle/api/provider/ListProperty;
+	public final fun getFailOnUnusedMocks ()Lorg/gradle/api/provider/Property;
+	public final fun getFuelBudgetPerCall ()Lorg/gradle/api/provider/Property;
+	public final fun getInitializeExportName ()Lorg/gradle/api/provider/Property;
+	public final fun getInstantiateModule ()Lorg/gradle/api/provider/Property;
+	public final fun getInvokeInitialize ()Lorg/gradle/api/provider/Property;
+	public final fun getMemoryCaptures ()Lorg/gradle/api/provider/ListProperty;
+	public final fun getMemoryExportName ()Lorg/gradle/api/provider/Property;
+	public final fun getMockF32Returns ()Lorg/gradle/api/provider/MapProperty;
+	public final fun getMockF64Returns ()Lorg/gradle/api/provider/MapProperty;
+	public final fun getMockI32Returns ()Lorg/gradle/api/provider/MapProperty;
+	public final fun getMockI64Returns ()Lorg/gradle/api/provider/MapProperty;
+	public final fun getMockMemoryWrites ()Lorg/gradle/api/provider/ListProperty;
+	public final fun getMockVoidImports ()Lorg/gradle/api/provider/SetProperty;
+	public final fun getRunChasm ()Lorg/gradle/api/provider/Property;
+	public final fun getSmokeCalls ()Lorg/gradle/api/provider/ListProperty;
+	public final fun hostImport (Ljava/lang/String;Lcom/xalitoria/k2wasm/core/CustomHostImport;)V
+	public final fun i32 (I)Lcom/xalitoria/k2wasm/core/WasmValue;
+	public final fun i64 (J)Lcom/xalitoria/k2wasm/core/WasmValue;
+	public final fun mockBytes (Ljava/lang/String;[BILjava/lang/Integer;Ljava/lang/Integer;)V
+	public static synthetic fun mockBytes$default (Lcom/xalitoria/k2wasm/gradle/VerifyExtension;Ljava/lang/String;[BILjava/lang/Integer;Ljava/lang/Integer;ILjava/lang/Object;)V
+	public final fun mockBytesHex (Ljava/lang/String;Ljava/lang/String;ILjava/lang/Integer;Ljava/lang/Integer;)V
+	public static synthetic fun mockBytesHex$default (Lcom/xalitoria/k2wasm/gradle/VerifyExtension;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Integer;Ljava/lang/Integer;ILjava/lang/Object;)V
+	public final fun mockF32 (Ljava/lang/String;F)V
+	public final fun mockF64 (Ljava/lang/String;D)V
+	public final fun mockI32 (Ljava/lang/String;I)V
+	public final fun mockI64 (Ljava/lang/String;J)V
+	public final fun mockVoid ([Ljava/lang/String;)V
+	public final fun smokeCall (Ljava/lang/String;Ljava/util/List;Ljava/lang/Integer;ZLjava/lang/Long;Lkotlin/jvm/functions/Function1;)V
+	public final fun smokeCall (Ljava/lang/String;Ljava/util/List;Ljava/lang/Integer;ZLjava/lang/Long;Lorg/gradle/api/Action;)V
+	public static synthetic fun smokeCall$default (Lcom/xalitoria/k2wasm/gradle/VerifyExtension;Ljava/lang/String;Ljava/util/List;Ljava/lang/Integer;ZLjava/lang/Long;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
+	public final fun smokeCallTyped (Ljava/lang/String;Ljava/util/List;Lcom/xalitoria/k2wasm/core/WasmValue;ZLjava/lang/Long;Lkotlin/jvm/functions/Function1;)V
+	public final fun smokeCallTyped (Ljava/lang/String;Ljava/util/List;Lcom/xalitoria/k2wasm/core/WasmValue;ZLjava/lang/Long;Lorg/gradle/api/Action;)V
+	public static synthetic fun smokeCallTyped$default (Lcom/xalitoria/k2wasm/gradle/VerifyExtension;Ljava/lang/String;Ljava/util/List;Lcom/xalitoria/k2wasm/core/WasmValue;ZLjava/lang/Long;Lkotlin/jvm/functions/Function1;ILjava/lang/Object;)V
+}
+
+public final class com/xalitoria/k2wasm/gradle/WasmBinaryKind : java/lang/Enum {
+	public static final field Companion Lcom/xalitoria/k2wasm/gradle/WasmBinaryKind$Companion;
+	public static final field EXECUTABLE Lcom/xalitoria/k2wasm/gradle/WasmBinaryKind;
+	public static final field LIBRARY Lcom/xalitoria/k2wasm/gradle/WasmBinaryKind;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/xalitoria/k2wasm/gradle/WasmBinaryKind;
+	public static fun values ()[Lcom/xalitoria/k2wasm/gradle/WasmBinaryKind;
+}
+
+public final class com/xalitoria/k2wasm/gradle/WasmBinaryKind$Companion {
+	public final fun parse (Ljava/lang/String;)Lcom/xalitoria/k2wasm/gradle/WasmBinaryKind;
+}
+
+public abstract class com/xalitoria/k2wasm/gradle/tasks/K2WasmComponentizeTask : org/gradle/api/DefaultTask {
+	public fun <init> ()V
+	public final fun componentize ()V
+	public abstract fun getAdapterFiles ()Lorg/gradle/api/file/ConfigurableFileCollection;
+	public abstract fun getAdapterKeys ()Lorg/gradle/api/provider/ListProperty;
+	public abstract fun getAdapters ()Lorg/gradle/api/provider/ListProperty;
+	public abstract fun getCoreWasmFile ()Lorg/gradle/api/file/RegularFileProperty;
+	public abstract fun getEmitSha256 ()Lorg/gradle/api/provider/Property;
+	public abstract fun getEncoding ()Lorg/gradle/api/provider/Property;
+	public abstract fun getExtraEmbedArgs ()Lorg/gradle/api/provider/ListProperty;
+	public abstract fun getExtraNewArgs ()Lorg/gradle/api/provider/ListProperty;
+	public abstract fun getOutputComponentFile ()Lorg/gradle/api/file/RegularFileProperty;
+	public abstract fun getOutputSha256File ()Lorg/gradle/api/file/RegularFileProperty;
+	public abstract fun getValidate ()Lorg/gradle/api/provider/Property;
+	public abstract fun getValidateFeatures ()Lorg/gradle/api/provider/ListProperty;
+	public abstract fun getWasmToolsExecutable ()Lorg/gradle/api/provider/Property;
+	public abstract fun getWasmToolsVersion ()Lorg/gradle/api/provider/Property;
+	public abstract fun getWitDirectory ()Lorg/gradle/api/file/DirectoryProperty;
+	public abstract fun getWitFeatures ()Lorg/gradle/api/provider/ListProperty;
+	public abstract fun getWitFile ()Lorg/gradle/api/file/RegularFileProperty;
+	public abstract fun getWorld ()Lorg/gradle/api/provider/Property;
+}
+
+public abstract class com/xalitoria/k2wasm/gradle/tasks/K2WasmDiffTask : org/gradle/api/DefaultTask {
+	public fun <init> ()V
+	public final fun diff ()V
+	public abstract fun getBaselineReportFile ()Lorg/gradle/api/file/RegularFileProperty;
+	public abstract fun getBaselineReportFiles ()Lorg/gradle/api/file/ConfigurableFileCollection;
+	public abstract fun getCurrentReportFile ()Lorg/gradle/api/file/RegularFileProperty;
+	public abstract fun getMaxCompressedRegressionBytes ()Lorg/gradle/api/provider/Property;
+	public abstract fun getMaxRawRegressionBytes ()Lorg/gradle/api/provider/Property;
+}
+
+public abstract class com/xalitoria/k2wasm/gradle/tasks/K2WasmOptimizeTask : org/gradle/api/DefaultTask {
+	public fun <init> ()V
+	public final fun finalizeBinary ()V
+	public abstract fun getConvertStartToInitialize ()Lorg/gradle/api/provider/Property;
+	public abstract fun getDropExports ()Lorg/gradle/api/provider/SetProperty;
+	public abstract fun getEmitSha256 ()Lorg/gradle/api/provider/Property;
+	public abstract fun getEnsureReactorInitialize ()Lorg/gradle/api/provider/Property;
+	public abstract fun getExpectedWasmFileName ()Lorg/gradle/api/provider/Property;
+	public abstract fun getExtraPassCount ()Lorg/gradle/api/provider/Property;
+	public abstract fun getExtraPasses ()Lorg/gradle/api/provider/ListProperty;
+	public abstract fun getInitializeExportName ()Lorg/gradle/api/provider/Property;
+	public abstract fun getInputDirectory ()Lorg/gradle/api/file/DirectoryProperty;
+	public abstract fun getOutputSha256File ()Lorg/gradle/api/file/RegularFileProperty;
+	public abstract fun getOutputWasmFile ()Lorg/gradle/api/file/RegularFileProperty;
+	public abstract fun getPostPruneArgs ()Lorg/gradle/api/provider/ListProperty;
+	public abstract fun getPreserveCustomSections ()Lorg/gradle/api/provider/SetProperty;
+	public abstract fun getPruneDeadInitStringTable ()Lorg/gradle/api/provider/Property;
+	public abstract fun getStripCustomSections ()Lorg/gradle/api/provider/Property;
+	public abstract fun getWasmOptExecutable ()Lorg/gradle/api/provider/Property;
+	public abstract fun getWasmOptVersion ()Lorg/gradle/api/provider/Property;
+}
+
+public abstract class com/xalitoria/k2wasm/gradle/tasks/K2WasmPackTask : org/gradle/api/DefaultTask {
+	public fun <init> ()V
+	public abstract fun getAbiDescriptorEntryName ()Lorg/gradle/api/provider/Property;
+	public abstract fun getAbiDescriptorFile ()Lorg/gradle/api/file/RegularFileProperty;
+	public abstract fun getCompressionLevel ()Lorg/gradle/api/provider/Property;
+	public abstract fun getEmitSha256 ()Lorg/gradle/api/provider/Property;
+	public abstract fun getEntryName ()Lorg/gradle/api/provider/Property;
+	public abstract fun getForbiddenArchivePrefixes ()Lorg/gradle/api/provider/SetProperty;
+	public abstract fun getIncludeAbiDescriptor ()Lorg/gradle/api/provider/Property;
+	public abstract fun getOutputArchiveFile ()Lorg/gradle/api/file/RegularFileProperty;
+	public abstract fun getOutputSha256File ()Lorg/gradle/api/file/RegularFileProperty;
+	public abstract fun getSourceArchiveKeys ()Lorg/gradle/api/provider/ListProperty;
+	public abstract fun getSourceFiles ()Lorg/gradle/api/file/ConfigurableFileCollection;
+	public abstract fun getSources ()Lorg/gradle/api/provider/ListProperty;
+	public abstract fun getWasmFile ()Lorg/gradle/api/file/RegularFileProperty;
+	public final fun pack ()V
+}
+
+public abstract class com/xalitoria/k2wasm/gradle/tasks/K2WasmReportTask : org/gradle/api/DefaultTask {
+	public fun <init> ()V
+	public final fun generateReport ()V
+	public abstract fun getAbiDescriptorFile ()Lorg/gradle/api/file/RegularFileProperty;
+	public abstract fun getComponentMode ()Lorg/gradle/api/provider/Property;
+	public abstract fun getComponentWasmFile ()Lorg/gradle/api/file/RegularFileProperty;
+	public abstract fun getDebugProfile ()Lorg/gradle/api/provider/Property;
+	public abstract fun getExtraBloatHintRuleCount ()Lorg/gradle/api/provider/Property;
+	public abstract fun getExtraBloatHintRules ()Lorg/gradle/api/provider/ListProperty;
+	public abstract fun getFinalWasmFile ()Lorg/gradle/api/file/RegularFileProperty;
+	public abstract fun getIrSizesDumpFile ()Lorg/gradle/api/file/RegularFileProperty;
+	public abstract fun getIrSizesDumpFiles ()Lorg/gradle/api/file/ConfigurableFileCollection;
+	public abstract fun getModuleName ()Lorg/gradle/api/provider/Property;
+	public abstract fun getOutputEntryName ()Lorg/gradle/api/provider/Property;
+	public abstract fun getPackedAsComponent ()Lorg/gradle/api/provider/Property;
+	public abstract fun getProfileName ()Lorg/gradle/api/provider/Property;
+	public abstract fun getProjectVersion ()Lorg/gradle/api/provider/Property;
+	public abstract fun getRawWasmDirectory ()Lorg/gradle/api/file/DirectoryProperty;
+	public abstract fun getReportJsonFile ()Lorg/gradle/api/file/RegularFileProperty;
+	public abstract fun getReportTextFile ()Lorg/gradle/api/file/RegularFileProperty;
+	public abstract fun getRuntimeTargetName ()Lorg/gradle/api/provider/Property;
+	public abstract fun getSourceMetadataFile ()Lorg/gradle/api/file/RegularFileProperty;
+	public abstract fun getSourceMetadataFiles ()Lorg/gradle/api/file/ConfigurableFileCollection;
+	public abstract fun getSymbolMapFile ()Lorg/gradle/api/file/RegularFileProperty;
+	public abstract fun getTrapsInsteadOfExceptions ()Lorg/gradle/api/provider/Property;
+}
+
+public abstract class com/xalitoria/k2wasm/gradle/tasks/K2WasmSaveBaselineTask : org/gradle/api/DefaultTask {
+	public fun <init> ()V
+	public abstract fun getBaselineReportFile ()Lorg/gradle/api/file/RegularFileProperty;
+	public abstract fun getReportJsonFile ()Lorg/gradle/api/file/RegularFileProperty;
+	public final fun saveBaseline ()V
+}
+
+public abstract class com/xalitoria/k2wasm/gradle/tasks/K2WasmVerifyTask : org/gradle/api/DefaultTask {
+	public fun <init> ()V
+	public abstract fun getAllowIncompleteFeatureScan ()Lorg/gradle/api/provider/Property;
+	public abstract fun getAllowedCustomSections ()Lorg/gradle/api/provider/SetProperty;
+	public abstract fun getAllowedImportModules ()Lorg/gradle/api/provider/SetProperty;
+	public abstract fun getAllowedImports ()Lorg/gradle/api/provider/MapProperty;
+	public abstract fun getAutoProvisionImportedMemory ()Lorg/gradle/api/provider/Property;
+	public abstract fun getAutoStubHostImports ()Lorg/gradle/api/provider/Property;
+	public abstract fun getCustomHostImportNames ()Lorg/gradle/api/provider/SetProperty;
+	public abstract fun getCustomHostImports ()Lorg/gradle/api/provider/MapProperty;
+	public abstract fun getCustomRuleCount ()Lorg/gradle/api/provider/Property;
+	public abstract fun getCustomRules ()Lorg/gradle/api/provider/ListProperty;
+	public abstract fun getDebugProfile ()Lorg/gradle/api/provider/Property;
+	public abstract fun getEnforceFuelBudgets ()Lorg/gradle/api/provider/Property;
+	public abstract fun getExpectedHostCalls ()Lorg/gradle/api/provider/ListProperty;
+	public abstract fun getExpectedImportSignatures ()Lorg/gradle/api/provider/MapProperty;
+	public abstract fun getFailOnUnusedMocks ()Lorg/gradle/api/provider/Property;
+	public abstract fun getForbidCustomSections ()Lorg/gradle/api/provider/Property;
+	public abstract fun getForbidStartSection ()Lorg/gradle/api/provider/Property;
+	public abstract fun getForbiddenFeatures ()Lorg/gradle/api/provider/SetProperty;
+	public abstract fun getForbiddenImportModules ()Lorg/gradle/api/provider/SetProperty;
+	public abstract fun getForbiddenImports ()Lorg/gradle/api/provider/SetProperty;
+	public abstract fun getFuelBudgetPerCall ()Lorg/gradle/api/provider/Property;
+	public abstract fun getInitializeExportName ()Lorg/gradle/api/provider/Property;
+	public abstract fun getInstantiateModule ()Lorg/gradle/api/provider/Property;
+	public abstract fun getInvokeInitialize ()Lorg/gradle/api/provider/Property;
+	public abstract fun getMaxCompressedBytes ()Lorg/gradle/api/provider/Property;
+	public abstract fun getMaxInitFuel ()Lorg/gradle/api/provider/Property;
+	public abstract fun getMaxInitialMemoryPages ()Lorg/gradle/api/provider/Property;
+	public abstract fun getMaxRawBytes ()Lorg/gradle/api/provider/Property;
+	public abstract fun getMemoryCaptures ()Lorg/gradle/api/provider/ListProperty;
+	public abstract fun getMemoryExportName ()Lorg/gradle/api/provider/Property;
+	public abstract fun getMockF32Returns ()Lorg/gradle/api/provider/MapProperty;
+	public abstract fun getMockF64Returns ()Lorg/gradle/api/provider/MapProperty;
+	public abstract fun getMockI32Returns ()Lorg/gradle/api/provider/MapProperty;
+	public abstract fun getMockI64Returns ()Lorg/gradle/api/provider/MapProperty;
+	public abstract fun getMockMemoryWrites ()Lorg/gradle/api/provider/ListProperty;
+	public abstract fun getMockVoidImports ()Lorg/gradle/api/provider/SetProperty;
+	public abstract fun getProfileName ()Lorg/gradle/api/provider/Property;
+	public abstract fun getRequireDocumentedCapabilities ()Lorg/gradle/api/provider/Property;
+	public abstract fun getRequireMemoryExport ()Lorg/gradle/api/provider/Property;
+	public abstract fun getRequireReactorInitialize ()Lorg/gradle/api/provider/Property;
+	public abstract fun getRequiredExportSignatures ()Lorg/gradle/api/provider/MapProperty;
+	public abstract fun getRequiredExports ()Lorg/gradle/api/provider/MapProperty;
+	public abstract fun getRunChasm ()Lorg/gradle/api/provider/Property;
+	public abstract fun getSmokeCalls ()Lorg/gradle/api/provider/ListProperty;
+	public abstract fun getSourceMetadataFile ()Lorg/gradle/api/file/RegularFileProperty;
+	public abstract fun getSourceMetadataFiles ()Lorg/gradle/api/file/ConfigurableFileCollection;
+	public abstract fun getStrictInDebug ()Lorg/gradle/api/provider/Property;
+	public abstract fun getVerificationSummaryFile ()Lorg/gradle/api/file/RegularFileProperty;
+	public abstract fun getWasmFile ()Lorg/gradle/api/file/RegularFileProperty;
+	public final fun verify ()V
+}
+

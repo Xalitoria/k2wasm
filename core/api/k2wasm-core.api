@@ -1,0 +1,1430 @@
+public final class com/xalitoria/k2wasm/core/AbiMetadata {
+	public static final field CURRENT_SCHEMA_VERSION I
+	public static final field INSTANCE Lcom/xalitoria/k2wasm/core/AbiMetadata;
+	public final fun audit (Lcom/xalitoria/k2wasm/core/SourceAbiMetadata;Lcom/xalitoria/k2wasm/core/WasmModuleStats;)Lcom/xalitoria/k2wasm/core/CapabilityAudit;
+	public final fun formatDescriptorJson (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcom/xalitoria/k2wasm/core/WasmModuleStats;Lcom/xalitoria/k2wasm/core/SourceAbiMetadata;Lcom/xalitoria/k2wasm/core/WasmComponentStats;Z)Ljava/lang/String;
+	public static synthetic fun formatDescriptorJson$default (Lcom/xalitoria/k2wasm/core/AbiMetadata;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcom/xalitoria/k2wasm/core/WasmModuleStats;Lcom/xalitoria/k2wasm/core/SourceAbiMetadata;Lcom/xalitoria/k2wasm/core/WasmComponentStats;ZILjava/lang/Object;)Ljava/lang/String;
+	public final fun parseSourceFile (Ljava/io/File;)Lcom/xalitoria/k2wasm/core/SourceAbiMetadata;
+	public final fun parseSourceJson (Ljava/lang/String;)Lcom/xalitoria/k2wasm/core/SourceAbiMetadata;
+}
+
+public final class com/xalitoria/k2wasm/core/BinaryenPassRecipe : java/io/Serializable {
+	public fun <init> ()V
+	public fun <init> (Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Z)V
+	public synthetic fun <init> (Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/util/List;
+	public final fun component2 ()Ljava/util/List;
+	public final fun component3 ()Ljava/util/List;
+	public final fun component4 ()Ljava/util/List;
+	public final fun component5 ()Ljava/util/List;
+	public final fun component6 ()Ljava/util/List;
+	public final fun component7 ()Z
+	public final fun copy (Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Z)Lcom/xalitoria/k2wasm/core/BinaryenPassRecipe;
+	public static synthetic fun copy$default (Lcom/xalitoria/k2wasm/core/BinaryenPassRecipe;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;ZILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/BinaryenPassRecipe;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getClosedWorldArgs ()Ljava/util/List;
+	public final fun getClosedWorldPostArgs ()Ljava/util/List;
+	public final fun getDebugMode ()Z
+	public final fun getEpilogueArgs ()Ljava/util/List;
+	public final fun getMainArgs ()Ljava/util/List;
+	public final fun getPostGlobalEffectsArgs ()Ljava/util/List;
+	public final fun getPreludeArgs ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/xalitoria/k2wasm/core/BinaryenPipeline {
+	public static final field INSTANCE Lcom/xalitoria/k2wasm/core/BinaryenPipeline;
+	public final fun kotlinLinkCompilerArgs (Lcom/xalitoria/k2wasm/core/ResolvedOptimizationSettings;Ljava/lang/String;Ljava/lang/String;Z)Ljava/util/List;
+	public static synthetic fun kotlinLinkCompilerArgs$default (Lcom/xalitoria/k2wasm/core/BinaryenPipeline;Lcom/xalitoria/k2wasm/core/ResolvedOptimizationSettings;Ljava/lang/String;Ljava/lang/String;ZILjava/lang/Object;)Ljava/util/List;
+	public final fun postPruneCleanupArgs (Lcom/xalitoria/k2wasm/core/ResolvedOptimizationSettings;)Ljava/util/List;
+	public final fun targetFeatureArgs (Lcom/xalitoria/k2wasm/core/ResolvedOptimizationSettings;)Ljava/util/List;
+	public final fun wasmOptArgs (Lcom/xalitoria/k2wasm/core/ResolvedOptimizationSettings;)Ljava/util/List;
+}
+
+public abstract interface class com/xalitoria/k2wasm/core/BloatHintRule {
+	public abstract fun evaluate (Lcom/xalitoria/k2wasm/core/WasmModuleStats;Ljava/lang/String;Lcom/xalitoria/k2wasm/core/CapabilityAudit;Z)Ljava/util/List;
+}
+
+public final class com/xalitoria/k2wasm/core/CapabilityAudit {
+	public fun <init> (Ljava/util/Set;Ljava/util/Set;Ljava/util/Set;Ljava/util/List;Ljava/util/Map;Ljava/util/Set;)V
+	public final fun component1 ()Ljava/util/Set;
+	public final fun component2 ()Ljava/util/Set;
+	public final fun component3 ()Ljava/util/Set;
+	public final fun component4 ()Ljava/util/List;
+	public final fun component5 ()Ljava/util/Map;
+	public final fun component6 ()Ljava/util/Set;
+	public final fun copy (Ljava/util/Set;Ljava/util/Set;Ljava/util/Set;Ljava/util/List;Ljava/util/Map;Ljava/util/Set;)Lcom/xalitoria/k2wasm/core/CapabilityAudit;
+	public static synthetic fun copy$default (Lcom/xalitoria/k2wasm/core/CapabilityAudit;Ljava/util/Set;Ljava/util/Set;Ljava/util/Set;Ljava/util/List;Ljava/util/Map;Ljava/util/Set;ILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/CapabilityAudit;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDeclaredCapabilities ()Ljava/util/Set;
+	public final fun getFuelBudgetsByExport ()Ljava/util/Map;
+	public final fun getNoAllocExports ()Ljava/util/Set;
+	public final fun getUndocumentedImports ()Ljava/util/List;
+	public final fun getUnusedCapabilities ()Ljava/util/Set;
+	public final fun getUsedCapabilities ()Ljava/util/Set;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/xalitoria/k2wasm/core/CapturedMemorySlice : java/io/Serializable {
+	public fun <init> (II[B)V
+	public final fun component1 ()I
+	public final fun component2 ()I
+	public final fun component3 ()[B
+	public final fun copy (II[B)Lcom/xalitoria/k2wasm/core/CapturedMemorySlice;
+	public static synthetic fun copy$default (Lcom/xalitoria/k2wasm/core/CapturedMemorySlice;II[BILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/CapturedMemorySlice;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBytes ()[B
+	public final fun getLenParamIndex ()I
+	public final fun getPtrParamIndex ()I
+	public fun hashCode ()I
+	public final fun toHex ()Ljava/lang/String;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/xalitoria/k2wasm/core/ChasmVerificationRequest {
+	public fun <init> ()V
+	public fun <init> (ZZZLjava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Set;Ljava/util/List;Ljava/util/Map;ZLjava/util/List;Ljava/util/List;Ljava/util/Map;JLjava/lang/Long;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;Z)V
+	public synthetic fun <init> (ZZZLjava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Set;Ljava/util/List;Ljava/util/Map;ZLjava/util/List;Ljava/util/List;Ljava/util/Map;JLjava/lang/Long;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Z
+	public final fun component10 ()Ljava/util/Map;
+	public final fun component11 ()Z
+	public final fun component12 ()Ljava/util/List;
+	public final fun component13 ()Ljava/util/List;
+	public final fun component14 ()Ljava/util/Map;
+	public final fun component15 ()J
+	public final fun component16 ()Ljava/lang/Long;
+	public final fun component17 ()Ljava/util/List;
+	public final fun component18 ()Ljava/lang/String;
+	public final fun component19 ()Ljava/lang/String;
+	public final fun component2 ()Z
+	public final fun component20 ()Z
+	public final fun component3 ()Z
+	public final fun component4 ()Ljava/util/Map;
+	public final fun component5 ()Ljava/util/Map;
+	public final fun component6 ()Ljava/util/Map;
+	public final fun component7 ()Ljava/util/Map;
+	public final fun component8 ()Ljava/util/Set;
+	public final fun component9 ()Ljava/util/List;
+	public final fun copy (ZZZLjava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Set;Ljava/util/List;Ljava/util/Map;ZLjava/util/List;Ljava/util/List;Ljava/util/Map;JLjava/lang/Long;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;Z)Lcom/xalitoria/k2wasm/core/ChasmVerificationRequest;
+	public static synthetic fun copy$default (Lcom/xalitoria/k2wasm/core/ChasmVerificationRequest;ZZZLjava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;Ljava/util/Set;Ljava/util/List;Ljava/util/Map;ZLjava/util/List;Ljava/util/List;Ljava/util/Map;JLjava/lang/Long;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;ZILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/ChasmVerificationRequest;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAutoProvisionImportedMemory ()Z
+	public final fun getAutoStubHostImports ()Z
+	public final fun getCustomHostImports ()Ljava/util/Map;
+	public final fun getExpectedHostCalls ()Ljava/util/List;
+	public final fun getExportFuelBudgets ()Ljava/util/Map;
+	public final fun getFailOnUnusedMocks ()Z
+	public final fun getFuelBudgetPerCall ()J
+	public final fun getInitializeExportName ()Ljava/lang/String;
+	public final fun getInstantiateModule ()Z
+	public final fun getInvokeInitialize ()Z
+	public final fun getMaxInitFuel ()Ljava/lang/Long;
+	public final fun getMemoryCaptures ()Ljava/util/List;
+	public final fun getMemoryExportName ()Ljava/lang/String;
+	public final fun getMockF32Returns ()Ljava/util/Map;
+	public final fun getMockF64Returns ()Ljava/util/Map;
+	public final fun getMockI32Returns ()Ljava/util/Map;
+	public final fun getMockI64Returns ()Ljava/util/Map;
+	public final fun getMockMemoryWrites ()Ljava/util/List;
+	public final fun getMockVoidImports ()Ljava/util/Set;
+	public final fun getSmokeCalls ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/xalitoria/k2wasm/core/ChasmVerificationResult {
+	public fun <init> (ZZZJDLcom/xalitoria/k2wasm/core/SmokeCallOutcome;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;)V
+	public synthetic fun <init> (ZZZJDLcom/xalitoria/k2wasm/core/SmokeCallOutcome;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Z
+	public final fun component10 ()Ljava/util/List;
+	public final fun component11 ()Ljava/util/List;
+	public final fun component12 ()Ljava/util/List;
+	public final fun component13 ()Ljava/util/List;
+	public final fun component14 ()Ljava/util/List;
+	public final fun component2 ()Z
+	public final fun component3 ()Z
+	public final fun component4 ()J
+	public final fun component5 ()D
+	public final fun component6 ()Lcom/xalitoria/k2wasm/core/SmokeCallOutcome;
+	public final fun component7 ()Ljava/util/List;
+	public final fun component8 ()Ljava/util/List;
+	public final fun component9 ()Ljava/util/List;
+	public final fun copy (ZZZJDLcom/xalitoria/k2wasm/core/SmokeCallOutcome;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;)Lcom/xalitoria/k2wasm/core/ChasmVerificationResult;
+	public static synthetic fun copy$default (Lcom/xalitoria/k2wasm/core/ChasmVerificationResult;ZZZJDLcom/xalitoria/k2wasm/core/SmokeCallOutcome;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;ILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/ChasmVerificationResult;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCallOutcomes ()Ljava/util/List;
+	public final fun getDecoded ()Z
+	public final fun getErrors ()Ljava/util/List;
+	public final fun getInitOutcome ()Lcom/xalitoria/k2wasm/core/SmokeCallOutcome;
+	public final fun getInstantiateDurationMicros ()D
+	public final fun getInstantiateFuelConsumed ()J
+	public final fun getInstantiated ()Z
+	public final fun getOk ()Z
+	public final fun getRecordedCalls ()Ljava/util/List;
+	public final fun getStderrLines ()Ljava/util/List;
+	public final fun getStdoutLines ()Ljava/util/List;
+	public final fun getStubbedImports ()Ljava/util/List;
+	public final fun getUnusedMocks ()Ljava/util/List;
+	public final fun getValidated ()Z
+	public final fun getWarnings ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/xalitoria/k2wasm/core/ChasmVerifier {
+	public static final field DEFAULT_FUEL_BUDGET J
+	public static final field INSTANCE Lcom/xalitoria/k2wasm/core/ChasmVerifier;
+	public final fun verify ([BLcom/xalitoria/k2wasm/core/ChasmVerificationRequest;)Lcom/xalitoria/k2wasm/core/ChasmVerificationResult;
+	public final fun verify ([BZZZLjava/util/Map;Ljava/util/Map;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/Map;JLjava/lang/Long;Ljava/util/List;)Lcom/xalitoria/k2wasm/core/ChasmVerificationResult;
+	public static synthetic fun verify$default (Lcom/xalitoria/k2wasm/core/ChasmVerifier;[BZZZLjava/util/Map;Ljava/util/Map;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/Map;JLjava/lang/Long;Ljava/util/List;ILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/ChasmVerificationResult;
+}
+
+public abstract interface class com/xalitoria/k2wasm/core/CommandExecutor {
+	public abstract fun execute (Ljava/util/List;J)Lcom/xalitoria/k2wasm/core/CommandResult;
+}
+
+public final class com/xalitoria/k2wasm/core/CommandResult {
+	public fun <init> (ILjava/lang/String;)V
+	public final fun component1 ()I
+	public final fun component2 ()Ljava/lang/String;
+	public final fun copy (ILjava/lang/String;)Lcom/xalitoria/k2wasm/core/CommandResult;
+	public static synthetic fun copy$default (Lcom/xalitoria/k2wasm/core/CommandResult;ILjava/lang/String;ILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/CommandResult;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getExitCode ()I
+	public final fun getOutput ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/xalitoria/k2wasm/core/ComponentPipeline {
+	public static final field INSTANCE Lcom/xalitoria/k2wasm/core/ComponentPipeline;
+	public final fun defaultValidateFeatures (Lcom/xalitoria/k2wasm/core/ResolvedOptimizationSettings;)Ljava/util/List;
+	public final fun embedArgs (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/util/List;)Ljava/util/List;
+	public static synthetic fun embedArgs$default (Lcom/xalitoria/k2wasm/core/ComponentPipeline;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/util/List;ILjava/lang/Object;)Ljava/util/List;
+	public final fun execute (Lcom/xalitoria/k2wasm/core/ComponentizeRequest;Lcom/xalitoria/k2wasm/core/CommandExecutor;)Lcom/xalitoria/k2wasm/core/ComponentizeResult;
+	public static synthetic fun execute$default (Lcom/xalitoria/k2wasm/core/ComponentPipeline;Lcom/xalitoria/k2wasm/core/ComponentizeRequest;Lcom/xalitoria/k2wasm/core/CommandExecutor;ILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/ComponentizeResult;
+	public final fun failureHints (Lcom/xalitoria/k2wasm/core/WasmModuleStats;ZLjava/util/List;)Ljava/util/List;
+	public final fun findExecutable (Ljava/lang/String;Ljava/lang/String;Z)Ljava/io/File;
+	public static synthetic fun findExecutable$default (Lcom/xalitoria/k2wasm/core/ComponentPipeline;Ljava/lang/String;Ljava/lang/String;ZILjava/lang/Object;)Ljava/io/File;
+	public final fun getVALID_ENCODINGS ()Ljava/util/Set;
+	public final fun newArgs (Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/util/List;)Ljava/util/List;
+	public static synthetic fun newArgs$default (Lcom/xalitoria/k2wasm/core/ComponentPipeline;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/util/List;ILjava/lang/Object;)Ljava/util/List;
+	public final fun normalizeEncoding (Ljava/lang/String;)Ljava/lang/String;
+	public final fun probeToolVersion (Ljava/lang/String;Lcom/xalitoria/k2wasm/core/CommandExecutor;)Ljava/lang/String;
+	public static synthetic fun probeToolVersion$default (Lcom/xalitoria/k2wasm/core/ComponentPipeline;Ljava/lang/String;Lcom/xalitoria/k2wasm/core/CommandExecutor;ILjava/lang/Object;)Ljava/lang/String;
+	public final fun validateArgs (Ljava/lang/String;Ljava/util/List;)Ljava/util/List;
+	public static synthetic fun validateArgs$default (Lcom/xalitoria/k2wasm/core/ComponentPipeline;Ljava/lang/String;Ljava/util/List;ILjava/lang/Object;)Ljava/util/List;
+}
+
+public final class com/xalitoria/k2wasm/core/ComponentizeRequest {
+	public fun <init> (Ljava/io/File;Ljava/io/File;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;ZLjava/util/List;Ljava/lang/String;J)V
+	public synthetic fun <init> (Ljava/io/File;Ljava/io/File;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;ZLjava/util/List;Ljava/lang/String;JILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/io/File;
+	public final fun component10 ()Ljava/util/List;
+	public final fun component11 ()Ljava/lang/String;
+	public final fun component12 ()J
+	public final fun component2 ()Ljava/io/File;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Ljava/util/List;
+	public final fun component6 ()Ljava/util/List;
+	public final fun component7 ()Ljava/util/List;
+	public final fun component8 ()Ljava/util/List;
+	public final fun component9 ()Z
+	public final fun copy (Ljava/io/File;Ljava/io/File;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;ZLjava/util/List;Ljava/lang/String;J)Lcom/xalitoria/k2wasm/core/ComponentizeRequest;
+	public static synthetic fun copy$default (Lcom/xalitoria/k2wasm/core/ComponentizeRequest;Ljava/io/File;Ljava/io/File;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;ZLjava/util/List;Ljava/lang/String;JILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/ComponentizeRequest;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAdapters ()Ljava/util/List;
+	public final fun getCoreWasmFile ()Ljava/io/File;
+	public final fun getEncoding ()Ljava/lang/String;
+	public final fun getExtraEmbedArgs ()Ljava/util/List;
+	public final fun getExtraNewArgs ()Ljava/util/List;
+	public final fun getTimeoutSeconds ()J
+	public final fun getValidate ()Z
+	public final fun getValidateFeatures ()Ljava/util/List;
+	public final fun getWasmToolsExecutable ()Ljava/lang/String;
+	public final fun getWitFeatures ()Ljava/util/List;
+	public final fun getWitPath ()Ljava/io/File;
+	public final fun getWorld ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/xalitoria/k2wasm/core/ComponentizeResult {
+	public fun <init> ([BLcom/xalitoria/k2wasm/core/WasmComponentStats;Lcom/xalitoria/k2wasm/core/WasmModuleStats;)V
+	public final fun component1 ()[B
+	public final fun component2 ()Lcom/xalitoria/k2wasm/core/WasmComponentStats;
+	public final fun component3 ()Lcom/xalitoria/k2wasm/core/WasmModuleStats;
+	public final fun copy ([BLcom/xalitoria/k2wasm/core/WasmComponentStats;Lcom/xalitoria/k2wasm/core/WasmModuleStats;)Lcom/xalitoria/k2wasm/core/ComponentizeResult;
+	public static synthetic fun copy$default (Lcom/xalitoria/k2wasm/core/ComponentizeResult;[BLcom/xalitoria/k2wasm/core/WasmComponentStats;Lcom/xalitoria/k2wasm/core/WasmModuleStats;ILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/ComponentizeResult;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getComponentBytes ()[B
+	public final fun getComponentStats ()Lcom/xalitoria/k2wasm/core/WasmComponentStats;
+	public final fun getCoreStats ()Lcom/xalitoria/k2wasm/core/WasmModuleStats;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/xalitoria/k2wasm/core/ContractViolation {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Lcom/xalitoria/k2wasm/core/ContractViolationSeverity;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Lcom/xalitoria/k2wasm/core/ContractViolationSeverity;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Lcom/xalitoria/k2wasm/core/ContractViolationSeverity;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Lcom/xalitoria/k2wasm/core/ContractViolationSeverity;)Lcom/xalitoria/k2wasm/core/ContractViolation;
+	public static synthetic fun copy$default (Lcom/xalitoria/k2wasm/core/ContractViolation;Ljava/lang/String;Ljava/lang/String;Lcom/xalitoria/k2wasm/core/ContractViolationSeverity;ILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/ContractViolation;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCode ()Ljava/lang/String;
+	public final fun getMessage ()Ljava/lang/String;
+	public final fun getSeverity ()Lcom/xalitoria/k2wasm/core/ContractViolationSeverity;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/xalitoria/k2wasm/core/ContractViolationSeverity : java/lang/Enum {
+	public static final field ERROR Lcom/xalitoria/k2wasm/core/ContractViolationSeverity;
+	public static final field WARNING Lcom/xalitoria/k2wasm/core/ContractViolationSeverity;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/xalitoria/k2wasm/core/ContractViolationSeverity;
+	public static fun values ()[Lcom/xalitoria/k2wasm/core/ContractViolationSeverity;
+}
+
+public abstract interface class com/xalitoria/k2wasm/core/CustomHostImport {
+	public abstract fun invoke (Ljava/util/List;Lcom/xalitoria/k2wasm/core/GuestMemoryAccess;)Ljava/util/List;
+}
+
+public final class com/xalitoria/k2wasm/core/DeterministicZipPacker {
+	public static final field INSTANCE Lcom/xalitoria/k2wasm/core/DeterministicZipPacker;
+	public final fun matchesForbiddenPrefix (Ljava/lang/String;Ljava/lang/String;)Z
+	public final fun normalizeEntryPath (Ljava/lang/String;)Ljava/lang/String;
+	public final fun normalizePrefix (Ljava/lang/String;)Ljava/lang/String;
+	public final fun pack (Ljava/io/File;Ljava/util/Map;I)Ljava/lang/String;
+	public static synthetic fun pack$default (Lcom/xalitoria/k2wasm/core/DeterministicZipPacker;Ljava/io/File;Ljava/util/Map;IILjava/lang/Object;)Ljava/lang/String;
+}
+
+public final class com/xalitoria/k2wasm/core/ExpectedHostCall : java/io/Serializable {
+	public fun <init> (Ljava/lang/String;Ljava/util/List;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Integer;[B)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/util/List;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Integer;[BILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/util/List;
+	public final fun component3 ()Ljava/lang/Integer;
+	public final fun component4 ()Ljava/lang/Integer;
+	public final fun component5 ()Ljava/lang/Integer;
+	public final fun component6 ()[B
+	public final fun copy (Ljava/lang/String;Ljava/util/List;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Integer;[B)Lcom/xalitoria/k2wasm/core/ExpectedHostCall;
+	public static synthetic fun copy$default (Lcom/xalitoria/k2wasm/core/ExpectedHostCall;Ljava/lang/String;Ljava/util/List;Ljava/lang/Integer;Ljava/lang/Integer;Ljava/lang/Integer;[BILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/ExpectedHostCall;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun formatMatcher ()Ljava/lang/String;
+	public final fun getExpectedArgs ()Ljava/util/List;
+	public final fun getExpectedBytes ()[B
+	public final fun getExpectedCount ()Ljava/lang/Integer;
+	public final fun getLenParamIndex ()Ljava/lang/Integer;
+	public final fun getPtrParamIndex ()Ljava/lang/Integer;
+	public final fun getQualifiedImportName ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/xalitoria/k2wasm/core/GuestMemoryAccess {
+	public abstract fun read (II)[B
+	public abstract fun write (I[B)Z
+}
+
+public final class com/xalitoria/k2wasm/core/HostCallMemoryCapture : java/io/Serializable {
+	public fun <init> (Ljava/lang/String;II)V
+	public synthetic fun <init> (Ljava/lang/String;IIILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()I
+	public final fun component3 ()I
+	public final fun copy (Ljava/lang/String;II)Lcom/xalitoria/k2wasm/core/HostCallMemoryCapture;
+	public static synthetic fun copy$default (Lcom/xalitoria/k2wasm/core/HostCallMemoryCapture;Ljava/lang/String;IIILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/HostCallMemoryCapture;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getLenParamIndex ()I
+	public final fun getPtrParamIndex ()I
+	public final fun getQualifiedImportName ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/xalitoria/k2wasm/core/IrDeclarationSize {
+	public fun <init> (Ljava/lang/String;J)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()J
+	public final fun copy (Ljava/lang/String;J)Lcom/xalitoria/k2wasm/core/IrDeclarationSize;
+	public static synthetic fun copy$default (Lcom/xalitoria/k2wasm/core/IrDeclarationSize;Ljava/lang/String;JILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/IrDeclarationSize;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getIrBytes ()J
+	public final fun getName ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/xalitoria/k2wasm/core/MalformedWasmException : java/lang/IllegalArgumentException {
+	public fun <init> (ILjava/lang/String;Ljava/lang/Throwable;)V
+	public synthetic fun <init> (ILjava/lang/String;Ljava/lang/Throwable;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getOffset ()I
+	public final fun getReason ()Ljava/lang/String;
+}
+
+public final class com/xalitoria/k2wasm/core/MockMemoryWrite : java/io/Serializable {
+	public fun <init> (Ljava/lang/String;[BILjava/lang/Integer;Ljava/lang/Integer;)V
+	public synthetic fun <init> (Ljava/lang/String;[BILjava/lang/Integer;Ljava/lang/Integer;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()[B
+	public final fun component3 ()I
+	public final fun component4 ()Ljava/lang/Integer;
+	public final fun component5 ()Ljava/lang/Integer;
+	public final fun copy (Ljava/lang/String;[BILjava/lang/Integer;Ljava/lang/Integer;)Lcom/xalitoria/k2wasm/core/MockMemoryWrite;
+	public static synthetic fun copy$default (Lcom/xalitoria/k2wasm/core/MockMemoryWrite;Ljava/lang/String;[BILjava/lang/Integer;Ljava/lang/Integer;ILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/MockMemoryWrite;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBytes ()[B
+	public final fun getCapParamIndex ()Ljava/lang/Integer;
+	public final fun getPtrParamIndex ()I
+	public final fun getQualifiedImportName ()Ljava/lang/String;
+	public final fun getReturnI32 ()Ljava/lang/Integer;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/xalitoria/k2wasm/core/OptimizationOverrides : java/io/Serializable {
+	public fun <init> ()V
+	public fun <init> (Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/util/Set;Ljava/lang/Boolean;Ljava/util/Set;ZZLjava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/util/List;Ljava/util/List;ZZ)V
+	public synthetic fun <init> (Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/util/Set;Ljava/lang/Boolean;Ljava/util/Set;ZZLjava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/util/List;Ljava/util/List;ZZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/Boolean;
+	public final fun component10 ()Ljava/lang/Boolean;
+	public final fun component11 ()Ljava/lang/Boolean;
+	public final fun component12 ()Ljava/lang/Boolean;
+	public final fun component13 ()Ljava/lang/Boolean;
+	public final fun component14 ()Ljava/util/Set;
+	public final fun component15 ()Ljava/lang/Boolean;
+	public final fun component16 ()Ljava/util/Set;
+	public final fun component17 ()Z
+	public final fun component18 ()Z
+	public final fun component19 ()Ljava/lang/Boolean;
+	public final fun component2 ()Ljava/lang/Boolean;
+	public final fun component20 ()Ljava/lang/Boolean;
+	public final fun component21 ()Ljava/lang/Boolean;
+	public final fun component22 ()Ljava/lang/Boolean;
+	public final fun component23 ()Ljava/lang/Boolean;
+	public final fun component24 ()Ljava/util/List;
+	public final fun component25 ()Ljava/util/List;
+	public final fun component26 ()Z
+	public final fun component27 ()Z
+	public final fun component3 ()Ljava/lang/Boolean;
+	public final fun component4 ()Ljava/lang/Boolean;
+	public final fun component5 ()Ljava/lang/Boolean;
+	public final fun component6 ()Ljava/lang/Boolean;
+	public final fun component7 ()Ljava/lang/Boolean;
+	public final fun component8 ()Ljava/lang/Boolean;
+	public final fun component9 ()Ljava/lang/Boolean;
+	public final fun copy (Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/util/Set;Ljava/lang/Boolean;Ljava/util/Set;ZZLjava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/util/List;Ljava/util/List;ZZ)Lcom/xalitoria/k2wasm/core/OptimizationOverrides;
+	public static synthetic fun copy$default (Lcom/xalitoria/k2wasm/core/OptimizationOverrides;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/util/Set;Ljava/lang/Boolean;Ljava/util/Set;ZZLjava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/lang/Boolean;Ljava/util/List;Ljava/util/List;ZZILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/OptimizationOverrides;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getClosedWorld ()Ljava/lang/Boolean;
+	public final fun getComponentEnabled ()Z
+	public final fun getConverge ()Ljava/lang/Boolean;
+	public final fun getConvertStartToInitialize ()Z
+	public final fun getCustomBinaryenArgs ()Ljava/util/List;
+	public final fun getDisableArrayRangeChecks ()Ljava/lang/Boolean;
+	public final fun getDisableDebugInfo ()Ljava/lang/Boolean;
+	public final fun getDisableKClassFqn ()Ljava/lang/Boolean;
+	public final fun getDropComponentModelExports ()Ljava/lang/Boolean;
+	public final fun getDropExports ()Ljava/util/Set;
+	public final fun getEnableAdvancedOptimizations ()Ljava/lang/Boolean;
+	public final fun getEnableMemory64 ()Ljava/lang/Boolean;
+	public final fun getEnableSimd ()Ljava/lang/Boolean;
+	public final fun getEnableStackSwitching ()Ljava/lang/Boolean;
+	public final fun getEnableTailCalls ()Ljava/lang/Boolean;
+	public final fun getEnableThreads ()Ljava/lang/Boolean;
+	public final fun getEnsureReactorInitialize ()Z
+	public final fun getExtraBinaryenArgs ()Ljava/util/List;
+	public final fun getFastMath ()Ljava/lang/Boolean;
+	public final fun getIgnoreImplicitTraps ()Ljava/lang/Boolean;
+	public final fun getPreserveComponentTypeSections ()Z
+	public final fun getPreserveCustomSections ()Ljava/util/Set;
+	public final fun getStripAssertions ()Ljava/lang/Boolean;
+	public final fun getStripCustomSections ()Ljava/lang/Boolean;
+	public final fun getStripPreconditionMessages ()Ljava/lang/Boolean;
+	public final fun getTrapsNeverHappen ()Ljava/lang/Boolean;
+	public final fun getUseTrapsInsteadOfExceptions ()Ljava/lang/Boolean;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/xalitoria/k2wasm/core/OptimizationProfile : java/lang/Enum {
+	public static final field BALANCED Lcom/xalitoria/k2wasm/core/OptimizationProfile;
+	public static final field Companion Lcom/xalitoria/k2wasm/core/OptimizationProfile$Companion;
+	public static final field DEBUG Lcom/xalitoria/k2wasm/core/OptimizationProfile;
+	public static final field FAST Lcom/xalitoria/k2wasm/core/OptimizationProfile;
+	public static final field TINY Lcom/xalitoria/k2wasm/core/OptimizationProfile;
+	public static final field ULTRA_TINY Lcom/xalitoria/k2wasm/core/OptimizationProfile;
+	public final fun getBinaryenRecipe ()Lcom/xalitoria/k2wasm/core/BinaryenPassRecipe;
+	public final fun getCliName ()Ljava/lang/String;
+	public final fun getClosedWorld ()Z
+	public final fun getConverge ()Z
+	public final fun getDescription ()Ljava/lang/String;
+	public final fun getDisableArrayRangeChecks ()Z
+	public final fun getDisableDebugInfo ()Z
+	public final fun getDisableKClassFqn ()Z
+	public final fun getEnableAdvancedOptimizations ()Z
+	public final fun getEnableTailCalls ()Z
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public final fun getStripAssertions ()Z
+	public final fun getStripCustomSections ()Z
+	public final fun getStripPreconditionMessages ()Z
+	public final fun getUseTrapsInsteadOfExceptions ()Z
+	public final fun toSpec ()Lcom/xalitoria/k2wasm/core/OptimizationProfileSpec;
+	public static fun valueOf (Ljava/lang/String;)Lcom/xalitoria/k2wasm/core/OptimizationProfile;
+	public static fun values ()[Lcom/xalitoria/k2wasm/core/OptimizationProfile;
+}
+
+public final class com/xalitoria/k2wasm/core/OptimizationProfile$Companion {
+	public final fun parse (Ljava/lang/String;)Lcom/xalitoria/k2wasm/core/OptimizationProfile;
+}
+
+public final class com/xalitoria/k2wasm/core/OptimizationProfileSpec : java/io/Serializable {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;ZZZZZZZZZZZZLcom/xalitoria/k2wasm/core/BinaryenPassRecipe;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component10 ()Z
+	public final fun component11 ()Z
+	public final fun component12 ()Z
+	public final fun component13 ()Z
+	public final fun component14 ()Z
+	public final fun component15 ()Lcom/xalitoria/k2wasm/core/BinaryenPassRecipe;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Z
+	public final fun component4 ()Z
+	public final fun component5 ()Z
+	public final fun component6 ()Z
+	public final fun component7 ()Z
+	public final fun component8 ()Z
+	public final fun component9 ()Z
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;ZZZZZZZZZZZZLcom/xalitoria/k2wasm/core/BinaryenPassRecipe;)Lcom/xalitoria/k2wasm/core/OptimizationProfileSpec;
+	public static synthetic fun copy$default (Lcom/xalitoria/k2wasm/core/OptimizationProfileSpec;Ljava/lang/String;Ljava/lang/String;ZZZZZZZZZZZZLcom/xalitoria/k2wasm/core/BinaryenPassRecipe;ILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/OptimizationProfileSpec;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBinaryenRecipe ()Lcom/xalitoria/k2wasm/core/BinaryenPassRecipe;
+	public final fun getCliName ()Ljava/lang/String;
+	public final fun getClosedWorld ()Z
+	public final fun getConverge ()Z
+	public final fun getDescription ()Ljava/lang/String;
+	public final fun getDisableArrayRangeChecks ()Z
+	public final fun getDisableDebugInfo ()Z
+	public final fun getDisableKClassFqn ()Z
+	public final fun getEnableAdvancedOptimizations ()Z
+	public final fun getEnableTailCalls ()Z
+	public final fun getStripAssertions ()Z
+	public final fun getStripCustomSections ()Z
+	public final fun getStripPreconditionMessages ()Z
+	public final fun getUseTrapsInsteadOfExceptions ()Z
+	public fun hashCode ()I
+	public final fun isDebug ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/xalitoria/k2wasm/core/ProcessCommandExecutor : com/xalitoria/k2wasm/core/CommandExecutor {
+	public static final field DEFAULT_TIMEOUT_SECONDS J
+	public static final field INSTANCE Lcom/xalitoria/k2wasm/core/ProcessCommandExecutor;
+	public static final field VERSION_PROBE_TIMEOUT_SECONDS J
+	public fun execute (Ljava/util/List;J)Lcom/xalitoria/k2wasm/core/CommandResult;
+}
+
+public final class com/xalitoria/k2wasm/core/RecordedHostCall : java/io/Serializable {
+	public fun <init> (Ljava/lang/String;Ljava/util/List;Ljava/util/List;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/util/List;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/util/List;
+	public final fun component3 ()Ljava/util/List;
+	public final fun copy (Ljava/lang/String;Ljava/util/List;Ljava/util/List;)Lcom/xalitoria/k2wasm/core/RecordedHostCall;
+	public static synthetic fun copy$default (Lcom/xalitoria/k2wasm/core/RecordedHostCall;Ljava/lang/String;Ljava/util/List;Ljava/util/List;ILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/RecordedHostCall;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun format ()Ljava/lang/String;
+	public final fun getArgs ()Ljava/util/List;
+	public final fun getMemorySlices ()Ljava/util/List;
+	public final fun getQualifiedImportName ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/xalitoria/k2wasm/core/ReportDiff {
+	public fun <init> (Lcom/xalitoria/k2wasm/core/ReportSnapshot;Lcom/xalitoria/k2wasm/core/ReportSnapshot;IIIIILjava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;)V
+	public synthetic fun <init> (Lcom/xalitoria/k2wasm/core/ReportSnapshot;Lcom/xalitoria/k2wasm/core/ReportSnapshot;IIIIILjava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Lcom/xalitoria/k2wasm/core/ReportSnapshot;
+	public final fun component10 ()Ljava/util/List;
+	public final fun component11 ()Ljava/util/List;
+	public final fun component12 ()Ljava/util/List;
+	public final fun component13 ()Ljava/util/List;
+	public final fun component14 ()Ljava/util/List;
+	public final fun component15 ()Ljava/util/List;
+	public final fun component16 ()Ljava/util/List;
+	public final fun component17 ()Ljava/util/List;
+	public final fun component2 ()Lcom/xalitoria/k2wasm/core/ReportSnapshot;
+	public final fun component3 ()I
+	public final fun component4 ()I
+	public final fun component5 ()I
+	public final fun component6 ()I
+	public final fun component7 ()I
+	public final fun component8 ()Ljava/util/List;
+	public final fun component9 ()Ljava/util/List;
+	public final fun copy (Lcom/xalitoria/k2wasm/core/ReportSnapshot;Lcom/xalitoria/k2wasm/core/ReportSnapshot;IIIIILjava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;)Lcom/xalitoria/k2wasm/core/ReportDiff;
+	public static synthetic fun copy$default (Lcom/xalitoria/k2wasm/core/ReportDiff;Lcom/xalitoria/k2wasm/core/ReportSnapshot;Lcom/xalitoria/k2wasm/core/ReportSnapshot;IIIIILjava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;ILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/ReportDiff;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAddedExports ()Ljava/util/List;
+	public final fun getAddedFeatures ()Ljava/util/List;
+	public final fun getAddedImports ()Ljava/util/List;
+	public final fun getBaseline ()Lcom/xalitoria/k2wasm/core/ReportSnapshot;
+	public final fun getChangedExports ()Ljava/util/List;
+	public final fun getChangedImports ()Ljava/util/List;
+	public final fun getCurrent ()Lcom/xalitoria/k2wasm/core/ReportSnapshot;
+	public final fun getDefinedFunctionsDelta ()I
+	public final fun getDeflateDelta ()I
+	public final fun getGzipDelta ()I
+	public final fun getRawDelta ()I
+	public final fun getRemovedExports ()Ljava/util/List;
+	public final fun getRemovedFeatures ()Ljava/util/List;
+	public final fun getRemovedImports ()Ljava/util/List;
+	public final fun getSectionDeltas ()Ljava/util/List;
+	public final fun getTagsDelta ()I
+	public final fun getWarnings ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/xalitoria/k2wasm/core/ReportSnapshot {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;IIILjava/lang/String;IIILjava/util/Set;Ljava/util/Map;Ljava/util/Set;Ljava/util/Set;Ljava/util/Map;Ljava/util/Map;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;IIILjava/lang/String;IIILjava/util/Set;Ljava/util/Map;Ljava/util/Set;Ljava/util/Set;Ljava/util/Map;Ljava/util/Map;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component10 ()I
+	public final fun component11 ()Ljava/util/Set;
+	public final fun component12 ()Ljava/util/Map;
+	public final fun component13 ()Ljava/util/Set;
+	public final fun component14 ()Ljava/util/Set;
+	public final fun component15 ()Ljava/util/Map;
+	public final fun component16 ()Ljava/util/Map;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()I
+	public final fun component5 ()I
+	public final fun component6 ()I
+	public final fun component7 ()Ljava/lang/String;
+	public final fun component8 ()I
+	public final fun component9 ()I
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;IIILjava/lang/String;IIILjava/util/Set;Ljava/util/Map;Ljava/util/Set;Ljava/util/Set;Ljava/util/Map;Ljava/util/Map;)Lcom/xalitoria/k2wasm/core/ReportSnapshot;
+	public static synthetic fun copy$default (Lcom/xalitoria/k2wasm/core/ReportSnapshot;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;IIILjava/lang/String;IIILjava/util/Set;Ljava/util/Map;Ljava/util/Set;Ljava/util/Set;Ljava/util/Map;Ljava/util/Map;ILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/ReportSnapshot;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDefinedFunctions ()I
+	public final fun getDeflateBytes ()I
+	public final fun getExportSignatures ()Ljava/util/Map;
+	public final fun getExports ()Ljava/util/Set;
+	public final fun getFeatures ()Ljava/util/Set;
+	public final fun getGzipBytes ()I
+	public final fun getImportSignatures ()Ljava/util/Map;
+	public final fun getImportedFunctions ()I
+	public final fun getImports ()Ljava/util/Set;
+	public final fun getModuleName ()Ljava/lang/String;
+	public final fun getProfileName ()Ljava/lang/String;
+	public final fun getRawBytes ()I
+	public final fun getRuntimeTargetName ()Ljava/lang/String;
+	public final fun getSectionBytes ()Ljava/util/Map;
+	public final fun getSha256 ()Ljava/lang/String;
+	public final fun getTags ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/xalitoria/k2wasm/core/ResolvedOptimizationSettings : java/io/Serializable {
+	public static final field Companion Lcom/xalitoria/k2wasm/core/ResolvedOptimizationSettings$Companion;
+	public final fun component1 ()Z
+	public final fun component10 ()Z
+	public final fun component11 ()Z
+	public final fun component12 ()Ljava/util/Set;
+	public final fun component13 ()Z
+	public final fun component14 ()Ljava/util/Set;
+	public final fun component15 ()Z
+	public final fun component16 ()Z
+	public final fun component17 ()Z
+	public final fun component18 ()Z
+	public final fun component19 ()Z
+	public final fun component2 ()Z
+	public final fun component20 ()Z
+	public final fun component21 ()Ljava/util/List;
+	public final fun component22 ()Lcom/xalitoria/k2wasm/core/OptimizationProfileSpec;
+	public final fun component23 ()Lcom/xalitoria/k2wasm/core/WasmTargetSpec;
+	public final fun component24 ()Z
+	public final fun component25 ()Z
+	public final fun component26 ()Z
+	public final fun component27 ()Ljava/util/List;
+	public final fun component28 ()Z
+	public final fun component3 ()Z
+	public final fun component4 ()Z
+	public final fun component5 ()Z
+	public final fun component6 ()Z
+	public final fun component7 ()Z
+	public final fun component8 ()Z
+	public final fun component9 ()Z
+	public final fun effectiveDropExports ()Ljava/util/Set;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun forbiddenFeatureNames ()Ljava/util/Set;
+	public final fun getClosedWorld ()Z
+	public final fun getConverge ()Z
+	public final fun getConvertStartToInitialize ()Z
+	public final fun getCustomBinaryenArgs ()Ljava/util/List;
+	public final fun getDisableArrayRangeChecks ()Z
+	public final fun getDisableDebugInfo ()Z
+	public final fun getDisableKClassFqn ()Z
+	public final fun getDropComponentModelExports ()Z
+	public final fun getDropExports ()Ljava/util/Set;
+	public final fun getEffectiveTrapsNeverHappen ()Z
+	public final fun getEnableAdvancedOptimizations ()Z
+	public final fun getEnableMemory64 ()Z
+	public final fun getEnableSimd ()Z
+	public final fun getEnableStackSwitching ()Z
+	public final fun getEnableTailCalls ()Z
+	public final fun getEnableThreads ()Z
+	public final fun getEnsureReactorInitialize ()Z
+	public final fun getExplicitTrapsNeverHappen ()Z
+	public final fun getExtraBinaryenArgs ()Ljava/util/List;
+	public final fun getFastMath ()Z
+	public final fun getIgnoreImplicitTraps ()Z
+	public final fun getPreserveCustomSections ()Ljava/util/Set;
+	public final fun getProfile ()Lcom/xalitoria/k2wasm/core/OptimizationProfile;
+	public final fun getProfileSpec ()Lcom/xalitoria/k2wasm/core/OptimizationProfileSpec;
+	public final fun getRuntimeTarget ()Lcom/xalitoria/k2wasm/core/WasmRuntimeTarget;
+	public final fun getStripAssertions ()Z
+	public final fun getStripCustomSections ()Z
+	public final fun getStripPreconditionMessages ()Z
+	public final fun getTargetSpec ()Lcom/xalitoria/k2wasm/core/WasmTargetSpec;
+	public final fun getTrapsNeverHappen ()Z
+	public final fun getUseTrapsInsteadOfExceptions ()Z
+	public fun hashCode ()I
+	public final fun isDebug ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/xalitoria/k2wasm/core/ResolvedOptimizationSettings$Companion {
+	public final fun resolve (Lcom/xalitoria/k2wasm/core/OptimizationProfile;Lcom/xalitoria/k2wasm/core/WasmRuntimeTarget;Lcom/xalitoria/k2wasm/core/OptimizationOverrides;)Lcom/xalitoria/k2wasm/core/ResolvedOptimizationSettings;
+	public final fun resolve (Lcom/xalitoria/k2wasm/core/OptimizationProfileSpec;Lcom/xalitoria/k2wasm/core/WasmTargetSpec;Lcom/xalitoria/k2wasm/core/OptimizationOverrides;)Lcom/xalitoria/k2wasm/core/ResolvedOptimizationSettings;
+	public static synthetic fun resolve$default (Lcom/xalitoria/k2wasm/core/ResolvedOptimizationSettings$Companion;Lcom/xalitoria/k2wasm/core/OptimizationProfile;Lcom/xalitoria/k2wasm/core/WasmRuntimeTarget;Lcom/xalitoria/k2wasm/core/OptimizationOverrides;ILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/ResolvedOptimizationSettings;
+	public static synthetic fun resolve$default (Lcom/xalitoria/k2wasm/core/ResolvedOptimizationSettings$Companion;Lcom/xalitoria/k2wasm/core/OptimizationProfileSpec;Lcom/xalitoria/k2wasm/core/WasmTargetSpec;Lcom/xalitoria/k2wasm/core/OptimizationOverrides;ILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/ResolvedOptimizationSettings;
+}
+
+public final class com/xalitoria/k2wasm/core/SectionDelta {
+	public fun <init> (Ljava/lang/String;II)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()I
+	public final fun component3 ()I
+	public final fun copy (Ljava/lang/String;II)Lcom/xalitoria/k2wasm/core/SectionDelta;
+	public static synthetic fun copy$default (Lcom/xalitoria/k2wasm/core/SectionDelta;Ljava/lang/String;IIILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/SectionDelta;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAfterBytes ()I
+	public final fun getBeforeBytes ()I
+	public final fun getDeltaBytes ()I
+	public final fun getName ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/xalitoria/k2wasm/core/SizeReport {
+	public static final field CURRENT_SCHEMA_VERSION I
+	public static final field INSTANCE Lcom/xalitoria/k2wasm/core/SizeReport;
+	public final fun analyzeHints (Lcom/xalitoria/k2wasm/core/WasmModuleStats;Ljava/lang/String;Lcom/xalitoria/k2wasm/core/CapabilityAudit;ZLjava/util/List;ZZ)Ljava/util/List;
+	public static synthetic fun analyzeHints$default (Lcom/xalitoria/k2wasm/core/SizeReport;Lcom/xalitoria/k2wasm/core/WasmModuleStats;Ljava/lang/String;Lcom/xalitoria/k2wasm/core/CapabilityAudit;ZLjava/util/List;ZZILjava/lang/Object;)Ljava/util/List;
+	public final fun diff (Lcom/xalitoria/k2wasm/core/ReportSnapshot;Lcom/xalitoria/k2wasm/core/ReportSnapshot;)Lcom/xalitoria/k2wasm/core/ReportDiff;
+	public final fun formatBytes (I)Ljava/lang/String;
+	public final fun formatDiffText (Lcom/xalitoria/k2wasm/core/ReportDiff;)Ljava/lang/String;
+	public final fun formatJson (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcom/xalitoria/k2wasm/core/WasmModuleStats;Lcom/xalitoria/k2wasm/core/WasmModuleStats;Lcom/xalitoria/k2wasm/core/CapabilityAudit;Lcom/xalitoria/k2wasm/core/WasmComponentStats;)Ljava/lang/String;
+	public static synthetic fun formatJson$default (Lcom/xalitoria/k2wasm/core/SizeReport;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcom/xalitoria/k2wasm/core/WasmModuleStats;Lcom/xalitoria/k2wasm/core/WasmModuleStats;Lcom/xalitoria/k2wasm/core/CapabilityAudit;Lcom/xalitoria/k2wasm/core/WasmComponentStats;ILjava/lang/Object;)Ljava/lang/String;
+	public final fun formatText (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcom/xalitoria/k2wasm/core/WasmModuleStats;Lcom/xalitoria/k2wasm/core/WasmModuleStats;ILjava/util/List;Lcom/xalitoria/k2wasm/core/CapabilityAudit;Ljava/util/List;Lcom/xalitoria/k2wasm/core/WasmComponentStats;)Ljava/lang/String;
+	public static synthetic fun formatText$default (Lcom/xalitoria/k2wasm/core/SizeReport;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Lcom/xalitoria/k2wasm/core/WasmModuleStats;Lcom/xalitoria/k2wasm/core/WasmModuleStats;ILjava/util/List;Lcom/xalitoria/k2wasm/core/CapabilityAudit;Ljava/util/List;Lcom/xalitoria/k2wasm/core/WasmComponentStats;ILjava/lang/Object;)Ljava/lang/String;
+	public final fun parseIrDeclarationSizes (Ljava/io/File;I)Ljava/util/List;
+	public static synthetic fun parseIrDeclarationSizes$default (Lcom/xalitoria/k2wasm/core/SizeReport;Ljava/io/File;IILjava/lang/Object;)Ljava/util/List;
+	public final fun parseReportJson (Ljava/lang/String;)Lcom/xalitoria/k2wasm/core/ReportSnapshot;
+}
+
+public final class com/xalitoria/k2wasm/core/SmokeCallOutcome {
+	public fun <init> (Ljava/lang/String;ZLjava/lang/Integer;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;JDLjava/util/List;Ljava/lang/String;ZZZLjava/lang/Integer;)V
+	public synthetic fun <init> (Ljava/lang/String;ZLjava/lang/Integer;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;JDLjava/util/List;Ljava/lang/String;ZZZLjava/lang/Integer;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component10 ()Ljava/util/List;
+	public final fun component11 ()Ljava/lang/String;
+	public final fun component12 ()Z
+	public final fun component13 ()Z
+	public final fun component14 ()Z
+	public final fun component15 ()Ljava/lang/Integer;
+	public final fun component2 ()Z
+	public final fun component3 ()Ljava/lang/Integer;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Ljava/lang/String;
+	public final fun component6 ()Z
+	public final fun component7 ()Ljava/lang/String;
+	public final fun component8 ()J
+	public final fun component9 ()D
+	public final fun copy (Ljava/lang/String;ZLjava/lang/Integer;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;JDLjava/util/List;Ljava/lang/String;ZZZLjava/lang/Integer;)Lcom/xalitoria/k2wasm/core/SmokeCallOutcome;
+	public static synthetic fun copy$default (Lcom/xalitoria/k2wasm/core/SmokeCallOutcome;Ljava/lang/String;ZLjava/lang/Integer;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/String;JDLjava/util/List;Ljava/lang/String;ZZZLjava/lang/Integer;ILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/SmokeCallOutcome;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getArgsDisplay ()Ljava/lang/String;
+	public final fun getDurationMicros ()D
+	public final fun getError ()Ljava/lang/String;
+	public final fun getExitCode ()Ljava/lang/Integer;
+	public final fun getExportName ()Ljava/lang/String;
+	public final fun getFuelConsumed ()J
+	public final fun getFuelExhausted ()Z
+	public final fun getOk ()Z
+	public final fun getRecordedCalls ()Ljava/util/List;
+	public final fun getReturnDisplay ()Ljava/lang/String;
+	public final fun getReturnI32 ()Ljava/lang/Integer;
+	public final fun getTrapReason ()Ljava/lang/String;
+	public final fun getTrappedAsExpected ()Z
+	public fun hashCode ()I
+	public final fun isHostFailure ()Z
+	public final fun isTrap ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/xalitoria/k2wasm/core/SmokeCallSpec {
+	public fun <init> (Ljava/lang/String;Ljava/util/List;Ljava/lang/Integer;ZLjava/lang/Long;Ljava/util/List;Lcom/xalitoria/k2wasm/core/WasmValue;Ljava/util/List;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/util/List;Ljava/lang/Integer;ZLjava/lang/Long;Ljava/util/List;Lcom/xalitoria/k2wasm/core/WasmValue;Ljava/util/List;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/util/List;
+	public final fun component3 ()Ljava/lang/Integer;
+	public final fun component4 ()Z
+	public final fun component5 ()Ljava/lang/Long;
+	public final fun component6 ()Ljava/util/List;
+	public final fun component7 ()Lcom/xalitoria/k2wasm/core/WasmValue;
+	public final fun component8 ()Ljava/util/List;
+	public final fun copy (Ljava/lang/String;Ljava/util/List;Ljava/lang/Integer;ZLjava/lang/Long;Ljava/util/List;Lcom/xalitoria/k2wasm/core/WasmValue;Ljava/util/List;)Lcom/xalitoria/k2wasm/core/SmokeCallSpec;
+	public static synthetic fun copy$default (Lcom/xalitoria/k2wasm/core/SmokeCallSpec;Ljava/lang/String;Ljava/util/List;Ljava/lang/Integer;ZLjava/lang/Long;Ljava/util/List;Lcom/xalitoria/k2wasm/core/WasmValue;Ljava/util/List;ILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/SmokeCallSpec;
+	public final fun effectiveArgs ()Ljava/util/List;
+	public final fun effectiveExpected ()Lcom/xalitoria/k2wasm/core/WasmValue;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getExpectTrap ()Z
+	public final fun getExpectedHostCalls ()Ljava/util/List;
+	public final fun getExpectedI32 ()Ljava/lang/Integer;
+	public final fun getExpectedValue ()Lcom/xalitoria/k2wasm/core/WasmValue;
+	public final fun getExportName ()Ljava/lang/String;
+	public final fun getIntArgs ()Ljava/util/List;
+	public final fun getMaxFuel ()Ljava/lang/Long;
+	public final fun getWasmArgs ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/xalitoria/k2wasm/core/SourceAbiMetadata {
+	public fun <init> (ILjava/util/List;Ljava/util/List;Ljava/util/List;)V
+	public final fun component1 ()I
+	public final fun component2 ()Ljava/util/List;
+	public final fun component3 ()Ljava/util/List;
+	public final fun component4 ()Ljava/util/List;
+	public final fun copy (ILjava/util/List;Ljava/util/List;Ljava/util/List;)Lcom/xalitoria/k2wasm/core/SourceAbiMetadata;
+	public static synthetic fun copy$default (Lcom/xalitoria/k2wasm/core/SourceAbiMetadata;ILjava/util/List;Ljava/util/List;Ljava/util/List;ILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/SourceAbiMetadata;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCapabilities ()Ljava/util/List;
+	public final fun getExports ()Ljava/util/List;
+	public final fun getImports ()Ljava/util/List;
+	public final fun getSchemaVersion ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/xalitoria/k2wasm/core/SourceExportMeta {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/Long;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Z
+	public final fun component5 ()Ljava/lang/Long;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/Long;)Lcom/xalitoria/k2wasm/core/SourceExportMeta;
+	public static synthetic fun copy$default (Lcom/xalitoria/k2wasm/core/SourceExportMeta;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ZLjava/lang/Long;ILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/SourceExportMeta;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFuelBudget ()Ljava/lang/Long;
+	public final fun getKotlinFqName ()Ljava/lang/String;
+	public final fun getName ()Ljava/lang/String;
+	public final fun getNoAlloc ()Z
+	public final fun getSignature ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/xalitoria/k2wasm/core/SourceImportMeta {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Ljava/util/List;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;)Lcom/xalitoria/k2wasm/core/SourceImportMeta;
+	public static synthetic fun copy$default (Lcom/xalitoria/k2wasm/core/SourceImportMeta;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/List;ILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/SourceImportMeta;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCapabilities ()Ljava/util/List;
+	public final fun getKotlinFqName ()Ljava/lang/String;
+	public final fun getModuleName ()Ljava/lang/String;
+	public final fun getName ()Ljava/lang/String;
+	public final fun getQualifiedName ()Ljava/lang/String;
+	public final fun getSignature ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/xalitoria/k2wasm/core/WasmBinaryFormat : java/lang/Enum {
+	public static final field COMPONENT Lcom/xalitoria/k2wasm/core/WasmBinaryFormat;
+	public static final field CORE_MODULE Lcom/xalitoria/k2wasm/core/WasmBinaryFormat;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public static fun valueOf (Ljava/lang/String;)Lcom/xalitoria/k2wasm/core/WasmBinaryFormat;
+	public static fun values ()[Lcom/xalitoria/k2wasm/core/WasmBinaryFormat;
+}
+
+public final class com/xalitoria/k2wasm/core/WasmBinaryInspector {
+	public static final field COMPONENT_LAYER I
+	public static final field COMPONENT_VERSION I
+	public static final field CORE_MODULE_VERSION I
+	public static final field INSTANCE Lcom/xalitoria/k2wasm/core/WasmBinaryInspector;
+	public final fun detectFormat ([B)Lcom/xalitoria/k2wasm/core/WasmBinaryFormat;
+	public final fun inspect ([BLjava/util/Map;)Lcom/xalitoria/k2wasm/core/WasmModuleStats;
+	public static synthetic fun inspect$default (Lcom/xalitoria/k2wasm/core/WasmBinaryInspector;[BLjava/util/Map;ILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/WasmModuleStats;
+	public final fun inspectComponent ([B)Lcom/xalitoria/k2wasm/core/WasmComponentStats;
+	public final fun parseSymbolMap (Ljava/io/File;)Ljava/util/Map;
+	public final fun sha256Hex ([B)Ljava/lang/String;
+}
+
+public abstract interface class com/xalitoria/k2wasm/core/WasmBinaryPass {
+	public abstract fun transform ([B)[B
+}
+
+public final class com/xalitoria/k2wasm/core/WasmComponentStats {
+	public fun <init> (IIIIILjava/lang/String;Ljava/util/List;Ljava/util/List;III)V
+	public final fun component1 ()I
+	public final fun component10 ()I
+	public final fun component11 ()I
+	public final fun component2 ()I
+	public final fun component3 ()I
+	public final fun component4 ()I
+	public final fun component5 ()I
+	public final fun component6 ()Ljava/lang/String;
+	public final fun component7 ()Ljava/util/List;
+	public final fun component8 ()Ljava/util/List;
+	public final fun component9 ()I
+	public final fun copy (IIIIILjava/lang/String;Ljava/util/List;Ljava/util/List;III)Lcom/xalitoria/k2wasm/core/WasmComponentStats;
+	public static synthetic fun copy$default (Lcom/xalitoria/k2wasm/core/WasmComponentStats;IIIIILjava/lang/String;Ljava/util/List;Ljava/util/List;IIIILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/WasmComponentStats;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getComponentCount ()I
+	public final fun getCoreInstanceCount ()I
+	public final fun getCoreModuleCount ()I
+	public final fun getCustomSections ()Ljava/util/List;
+	public final fun getDeflateBytes ()I
+	public final fun getGzipBytes ()I
+	public final fun getLayer ()I
+	public final fun getRawBytes ()I
+	public final fun getSections ()Ljava/util/List;
+	public final fun getSha256Hex ()Ljava/lang/String;
+	public final fun getVersion ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/xalitoria/k2wasm/core/WasmContract {
+	public static final field Companion Lcom/xalitoria/k2wasm/core/WasmContract$Companion;
+	public fun <init> ()V
+	public fun <init> (Ljava/util/Set;Ljava/util/Map;Ljava/util/Map;Ljava/util/Set;Ljava/util/Set;Ljava/util/Map;Ljava/util/Map;ZZZZLjava/util/Set;Ljava/util/Set;ZLjava/lang/Long;Ljava/lang/Long;Ljava/lang/Long;Ljava/lang/Long;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;Z)V
+	public synthetic fun <init> (Ljava/util/Set;Ljava/util/Map;Ljava/util/Map;Ljava/util/Set;Ljava/util/Set;Ljava/util/Map;Ljava/util/Map;ZZZZLjava/util/Set;Ljava/util/Set;ZLjava/lang/Long;Ljava/lang/Long;Ljava/lang/Long;Ljava/lang/Long;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/util/Set;
+	public final fun component10 ()Z
+	public final fun component11 ()Z
+	public final fun component12 ()Ljava/util/Set;
+	public final fun component13 ()Ljava/util/Set;
+	public final fun component14 ()Z
+	public final fun component15 ()Ljava/lang/Long;
+	public final fun component16 ()Ljava/lang/Long;
+	public final fun component17 ()Ljava/lang/Long;
+	public final fun component18 ()Ljava/lang/Long;
+	public final fun component19 ()Ljava/util/List;
+	public final fun component2 ()Ljava/util/Map;
+	public final fun component20 ()Ljava/lang/String;
+	public final fun component21 ()Ljava/lang/String;
+	public final fun component22 ()Z
+	public final fun component3 ()Ljava/util/Map;
+	public final fun component4 ()Ljava/util/Set;
+	public final fun component5 ()Ljava/util/Set;
+	public final fun component6 ()Ljava/util/Map;
+	public final fun component7 ()Ljava/util/Map;
+	public final fun component8 ()Z
+	public final fun component9 ()Z
+	public final fun copy (Ljava/util/Set;Ljava/util/Map;Ljava/util/Map;Ljava/util/Set;Ljava/util/Set;Ljava/util/Map;Ljava/util/Map;ZZZZLjava/util/Set;Ljava/util/Set;ZLjava/lang/Long;Ljava/lang/Long;Ljava/lang/Long;Ljava/lang/Long;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;Z)Lcom/xalitoria/k2wasm/core/WasmContract;
+	public static synthetic fun copy$default (Lcom/xalitoria/k2wasm/core/WasmContract;Ljava/util/Set;Ljava/util/Map;Ljava/util/Map;Ljava/util/Set;Ljava/util/Set;Ljava/util/Map;Ljava/util/Map;ZZZZLjava/util/Set;Ljava/util/Set;ZLjava/lang/Long;Ljava/lang/Long;Ljava/lang/Long;Ljava/lang/Long;Ljava/util/List;Ljava/lang/String;Ljava/lang/String;ZILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/WasmContract;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun evaluate (Lcom/xalitoria/k2wasm/core/WasmModuleStats;Lcom/xalitoria/k2wasm/core/CapabilityAudit;)Ljava/util/List;
+	public static synthetic fun evaluate$default (Lcom/xalitoria/k2wasm/core/WasmContract;Lcom/xalitoria/k2wasm/core/WasmModuleStats;Lcom/xalitoria/k2wasm/core/CapabilityAudit;ILjava/lang/Object;)Ljava/util/List;
+	public final fun evaluateDetailed (Lcom/xalitoria/k2wasm/core/WasmModuleStats;Lcom/xalitoria/k2wasm/core/CapabilityAudit;)Ljava/util/List;
+	public static synthetic fun evaluateDetailed$default (Lcom/xalitoria/k2wasm/core/WasmContract;Lcom/xalitoria/k2wasm/core/WasmModuleStats;Lcom/xalitoria/k2wasm/core/CapabilityAudit;ILjava/lang/Object;)Ljava/util/List;
+	public final fun getAllowIncompleteFeatureScan ()Z
+	public final fun getAllowedCustomSections ()Ljava/util/Set;
+	public final fun getAllowedImportModules ()Ljava/util/Set;
+	public final fun getAllowedImports ()Ljava/util/Map;
+	public final fun getCustomRules ()Ljava/util/List;
+	public final fun getExpectedImportSignatures ()Ljava/util/Map;
+	public final fun getForbidCustomSections ()Z
+	public final fun getForbidStartSection ()Z
+	public final fun getForbiddenFeatures ()Ljava/util/Set;
+	public final fun getForbiddenImportModules ()Ljava/util/Set;
+	public final fun getForbiddenImports ()Ljava/util/Set;
+	public final fun getInitializeExportName ()Ljava/lang/String;
+	public final fun getMaxCompressedBytes ()Ljava/lang/Long;
+	public final fun getMaxInitFuel ()Ljava/lang/Long;
+	public final fun getMaxInitialMemoryPages ()Ljava/lang/Long;
+	public final fun getMaxRawBytes ()Ljava/lang/Long;
+	public final fun getMemoryExportName ()Ljava/lang/String;
+	public final fun getRequireDocumentedCapabilities ()Z
+	public final fun getRequireMemoryExport ()Z
+	public final fun getRequireReactorInitialize ()Z
+	public final fun getRequiredExportSignatures ()Ljava/util/Map;
+	public final fun getRequiredExports ()Ljava/util/Map;
+	public fun hashCode ()I
+	public final fun relaxedForDebug ()Lkotlin/Pair;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/xalitoria/k2wasm/core/WasmContract$Companion {
+	public final fun getSAFE_WASI_PREVIEW1_FUNCTIONS ()Ljava/util/Set;
+	public final fun getSAFE_WASI_PREVIEW1_SIGNATURES ()Ljava/util/Map;
+}
+
+public final class com/xalitoria/k2wasm/core/WasmContractContext {
+	public fun <init> (Lcom/xalitoria/k2wasm/core/WasmModuleStats;Lcom/xalitoria/k2wasm/core/CapabilityAudit;Lcom/xalitoria/k2wasm/core/WasmContract;)V
+	public final fun component1 ()Lcom/xalitoria/k2wasm/core/WasmModuleStats;
+	public final fun component2 ()Lcom/xalitoria/k2wasm/core/CapabilityAudit;
+	public final fun component3 ()Lcom/xalitoria/k2wasm/core/WasmContract;
+	public final fun copy (Lcom/xalitoria/k2wasm/core/WasmModuleStats;Lcom/xalitoria/k2wasm/core/CapabilityAudit;Lcom/xalitoria/k2wasm/core/WasmContract;)Lcom/xalitoria/k2wasm/core/WasmContractContext;
+	public static synthetic fun copy$default (Lcom/xalitoria/k2wasm/core/WasmContractContext;Lcom/xalitoria/k2wasm/core/WasmModuleStats;Lcom/xalitoria/k2wasm/core/CapabilityAudit;Lcom/xalitoria/k2wasm/core/WasmContract;ILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/WasmContractContext;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCapabilityAudit ()Lcom/xalitoria/k2wasm/core/CapabilityAudit;
+	public final fun getContract ()Lcom/xalitoria/k2wasm/core/WasmContract;
+	public final fun getStats ()Lcom/xalitoria/k2wasm/core/WasmModuleStats;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/xalitoria/k2wasm/core/WasmContractRule {
+	public abstract fun evaluate (Lcom/xalitoria/k2wasm/core/WasmContractContext;)Ljava/util/List;
+}
+
+public final class com/xalitoria/k2wasm/core/WasmEntityKind : java/lang/Enum {
+	public static final field Companion Lcom/xalitoria/k2wasm/core/WasmEntityKind$Companion;
+	public static final field FUNCTION Lcom/xalitoria/k2wasm/core/WasmEntityKind;
+	public static final field GLOBAL Lcom/xalitoria/k2wasm/core/WasmEntityKind;
+	public static final field MEMORY Lcom/xalitoria/k2wasm/core/WasmEntityKind;
+	public static final field TABLE Lcom/xalitoria/k2wasm/core/WasmEntityKind;
+	public static final field TAG Lcom/xalitoria/k2wasm/core/WasmEntityKind;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public final fun getLabel ()Ljava/lang/String;
+	public static fun valueOf (Ljava/lang/String;)Lcom/xalitoria/k2wasm/core/WasmEntityKind;
+	public static fun values ()[Lcom/xalitoria/k2wasm/core/WasmEntityKind;
+}
+
+public final class com/xalitoria/k2wasm/core/WasmEntityKind$Companion {
+	public final fun parseOrWildcard (Ljava/lang/String;)Lcom/xalitoria/k2wasm/core/WasmEntityKind;
+}
+
+public final class com/xalitoria/k2wasm/core/WasmExportInfo {
+	public fun <init> (Ljava/lang/String;Lcom/xalitoria/k2wasm/core/WasmEntityKind;Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Lcom/xalitoria/k2wasm/core/WasmEntityKind;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Lcom/xalitoria/k2wasm/core/WasmEntityKind;Ljava/lang/String;)Lcom/xalitoria/k2wasm/core/WasmExportInfo;
+	public static synthetic fun copy$default (Lcom/xalitoria/k2wasm/core/WasmExportInfo;Ljava/lang/String;Lcom/xalitoria/k2wasm/core/WasmEntityKind;Ljava/lang/String;ILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/WasmExportInfo;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getKind ()Lcom/xalitoria/k2wasm/core/WasmEntityKind;
+	public final fun getName ()Ljava/lang/String;
+	public final fun getSignature ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/xalitoria/k2wasm/core/WasmFeatureNames {
+	public static final field INSTANCE Lcom/xalitoria/k2wasm/core/WasmFeatureNames;
+	public final fun getCANONICAL_NAMES ()Ljava/util/Set;
+	public final fun normalize (Ljava/lang/String;)Ljava/lang/String;
+	public final fun validate (Ljava/lang/String;)Ljava/lang/String;
+}
+
+public final class com/xalitoria/k2wasm/core/WasmFinalizationConfig {
+	public fun <init> ()V
+	public fun <init> (Ljava/util/Set;ZZZLjava/lang/String;ZLjava/util/Set;Ljava/lang/String;Ljava/util/List;Ljava/util/List;J)V
+	public synthetic fun <init> (Ljava/util/Set;ZZZLjava/lang/String;ZLjava/util/Set;Ljava/lang/String;Ljava/util/List;Ljava/util/List;JILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/util/Set;
+	public final fun component10 ()Ljava/util/List;
+	public final fun component11 ()J
+	public final fun component2 ()Z
+	public final fun component3 ()Z
+	public final fun component4 ()Z
+	public final fun component5 ()Ljava/lang/String;
+	public final fun component6 ()Z
+	public final fun component7 ()Ljava/util/Set;
+	public final fun component8 ()Ljava/lang/String;
+	public final fun component9 ()Ljava/util/List;
+	public final fun copy (Ljava/util/Set;ZZZLjava/lang/String;ZLjava/util/Set;Ljava/lang/String;Ljava/util/List;Ljava/util/List;J)Lcom/xalitoria/k2wasm/core/WasmFinalizationConfig;
+	public static synthetic fun copy$default (Lcom/xalitoria/k2wasm/core/WasmFinalizationConfig;Ljava/util/Set;ZZZLjava/lang/String;ZLjava/util/Set;Ljava/lang/String;Ljava/util/List;Ljava/util/List;JILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/WasmFinalizationConfig;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCommandTimeoutSeconds ()J
+	public final fun getConvertStartToInitialize ()Z
+	public final fun getDropExports ()Ljava/util/Set;
+	public final fun getEnsureReactorInitialize ()Z
+	public final fun getExtraPasses ()Ljava/util/List;
+	public final fun getInitializeExportName ()Ljava/lang/String;
+	public final fun getPostPruneArgs ()Ljava/util/List;
+	public final fun getPreserveCustomSections ()Ljava/util/Set;
+	public final fun getPruneDeadInitStringTable ()Z
+	public final fun getStripCustomSections ()Z
+	public final fun getWasmOptExecutable ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/xalitoria/k2wasm/core/WasmFinalizationResult {
+	public fun <init> ([BLjava/lang/String;ZZLjava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> ([BLjava/lang/String;ZZLjava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()[B
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Z
+	public final fun component4 ()Z
+	public final fun component5 ()Ljava/lang/String;
+	public final fun component6 ()Ljava/lang/String;
+	public final fun copy ([BLjava/lang/String;ZZLjava/lang/String;Ljava/lang/String;)Lcom/xalitoria/k2wasm/core/WasmFinalizationResult;
+	public static synthetic fun copy$default (Lcom/xalitoria/k2wasm/core/WasmFinalizationResult;[BLjava/lang/String;ZZLjava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/WasmFinalizationResult;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBytes ()[B
+	public final fun getEnsureInitializeResult ()Ljava/lang/String;
+	public final fun getPrunedDeadInitStringTable ()Z
+	public final fun getRanPostPruneCleanup ()Z
+	public final fun getSha256Hex ()Ljava/lang/String;
+	public final fun getStartConversionResult ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/xalitoria/k2wasm/core/WasmFunctionSize {
+	public fun <init> (ILjava/lang/String;I)V
+	public final fun component1 ()I
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()I
+	public final fun copy (ILjava/lang/String;I)Lcom/xalitoria/k2wasm/core/WasmFunctionSize;
+	public static synthetic fun copy$default (Lcom/xalitoria/k2wasm/core/WasmFunctionSize;ILjava/lang/String;IILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/WasmFunctionSize;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getBodyBytes ()I
+	public final fun getFunctionIndex ()I
+	public final fun getName ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/xalitoria/k2wasm/core/WasmImportInfo {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Lcom/xalitoria/k2wasm/core/WasmEntityKind;Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Lcom/xalitoria/k2wasm/core/WasmEntityKind;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Lcom/xalitoria/k2wasm/core/WasmEntityKind;Ljava/lang/String;)Lcom/xalitoria/k2wasm/core/WasmImportInfo;
+	public static synthetic fun copy$default (Lcom/xalitoria/k2wasm/core/WasmImportInfo;Ljava/lang/String;Ljava/lang/String;Lcom/xalitoria/k2wasm/core/WasmEntityKind;Ljava/lang/String;ILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/WasmImportInfo;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getKind ()Lcom/xalitoria/k2wasm/core/WasmEntityKind;
+	public final fun getModuleName ()Ljava/lang/String;
+	public final fun getName ()Ljava/lang/String;
+	public final fun getQualifiedName ()Ljava/lang/String;
+	public final fun getSignature ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/xalitoria/k2wasm/core/WasmMemoryInfo {
+	public fun <init> (IJLjava/lang/Long;ZZZ)V
+	public synthetic fun <init> (IJLjava/lang/Long;ZZZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()I
+	public final fun component2 ()J
+	public final fun component3 ()Ljava/lang/Long;
+	public final fun component4 ()Z
+	public final fun component5 ()Z
+	public final fun component6 ()Z
+	public final fun copy (IJLjava/lang/Long;ZZZ)Lcom/xalitoria/k2wasm/core/WasmMemoryInfo;
+	public static synthetic fun copy$default (Lcom/xalitoria/k2wasm/core/WasmMemoryInfo;IJLjava/lang/Long;ZZZILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/WasmMemoryInfo;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getImported ()Z
+	public final fun getIndex ()I
+	public final fun getMaxPages ()Ljava/lang/Long;
+	public final fun getMinPages ()J
+	public fun hashCode ()I
+	public final fun isMemory64 ()Z
+	public final fun isShared ()Z
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/xalitoria/k2wasm/core/WasmModuleStats {
+	public fun <init> (IIILjava/lang/String;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;IIIIZZZZLjava/util/List;Ljava/util/List;Ljava/util/Set;Ljava/lang/String;Z)V
+	public synthetic fun <init> (IIILjava/lang/String;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;IIIIZZZZLjava/util/List;Ljava/util/List;Ljava/util/Set;Ljava/lang/String;ZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()I
+	public final fun component10 ()I
+	public final fun component11 ()I
+	public final fun component12 ()I
+	public final fun component13 ()I
+	public final fun component14 ()Z
+	public final fun component15 ()Z
+	public final fun component16 ()Z
+	public final fun component17 ()Z
+	public final fun component18 ()Ljava/util/List;
+	public final fun component19 ()Ljava/util/List;
+	public final fun component2 ()I
+	public final fun component20 ()Ljava/util/Set;
+	public final fun component21 ()Ljava/lang/String;
+	public final fun component22 ()Z
+	public final fun component3 ()I
+	public final fun component4 ()Ljava/lang/String;
+	public final fun component5 ()Ljava/util/List;
+	public final fun component6 ()Ljava/util/List;
+	public final fun component7 ()Ljava/util/List;
+	public final fun component8 ()Ljava/util/List;
+	public final fun component9 ()Ljava/util/List;
+	public final fun copy (IIILjava/lang/String;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;IIIIZZZZLjava/util/List;Ljava/util/List;Ljava/util/Set;Ljava/lang/String;Z)Lcom/xalitoria/k2wasm/core/WasmModuleStats;
+	public static synthetic fun copy$default (Lcom/xalitoria/k2wasm/core/WasmModuleStats;IIILjava/lang/String;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;IIIIZZZZLjava/util/List;Ljava/util/List;Ljava/util/Set;Ljava/lang/String;ZILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/WasmModuleStats;
+	public final fun detectedFeatures ()Ljava/util/Set;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCodeFeatures ()Ljava/util/Set;
+	public final fun getCustomSections ()Ljava/util/List;
+	public final fun getDataSegmentCount ()I
+	public final fun getDecodeError ()Ljava/lang/String;
+	public final fun getDefinedFunctionCount ()I
+	public final fun getDeflateBytes ()I
+	public final fun getExports ()Ljava/util/List;
+	public final fun getFunctionSizes ()Ljava/util/List;
+	public final fun getGzipBytes ()I
+	public final fun getHasContinuationTypes ()Z
+	public final fun getHasDataCountSection ()Z
+	public final fun getHasGcTypes ()Z
+	public final fun getHasStartSection ()Z
+	public final fun getHasUnknownOpcodes ()Z
+	public final fun getImportedFunctionCount ()I
+	public final fun getImports ()Ljava/util/List;
+	public final fun getMemories ()Ljava/util/List;
+	public final fun getRawBytes ()I
+	public final fun getSections ()Ljava/util/List;
+	public final fun getSha256Hex ()Ljava/lang/String;
+	public final fun getTagCount ()I
+	public final fun getTargetFeatures ()Ljava/util/List;
+	public fun hashCode ()I
+	public final fun largestFunctions (I)Ljava/util/List;
+	public static synthetic fun largestFunctions$default (Lcom/xalitoria/k2wasm/core/WasmModuleStats;IILjava/lang/Object;)Ljava/util/List;
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/xalitoria/k2wasm/core/WasmOptimizationRunner {
+	public static final field INSTANCE Lcom/xalitoria/k2wasm/core/WasmOptimizationRunner;
+	public final fun finalizeModule ([BLcom/xalitoria/k2wasm/core/ResolvedOptimizationSettings;Ljava/lang/String;ZLjava/util/List;Lcom/xalitoria/k2wasm/core/CommandExecutor;)Lcom/xalitoria/k2wasm/core/WasmFinalizationResult;
+	public final fun finalizeModule ([BLcom/xalitoria/k2wasm/core/WasmFinalizationConfig;Lcom/xalitoria/k2wasm/core/CommandExecutor;)Lcom/xalitoria/k2wasm/core/WasmFinalizationResult;
+	public static synthetic fun finalizeModule$default (Lcom/xalitoria/k2wasm/core/WasmOptimizationRunner;[BLcom/xalitoria/k2wasm/core/ResolvedOptimizationSettings;Ljava/lang/String;ZLjava/util/List;Lcom/xalitoria/k2wasm/core/CommandExecutor;ILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/WasmFinalizationResult;
+	public static synthetic fun finalizeModule$default (Lcom/xalitoria/k2wasm/core/WasmOptimizationRunner;[BLcom/xalitoria/k2wasm/core/WasmFinalizationConfig;Lcom/xalitoria/k2wasm/core/CommandExecutor;ILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/WasmFinalizationResult;
+	public final fun runBinaryen ([BLjava/lang/String;Ljava/util/List;JLcom/xalitoria/k2wasm/core/CommandExecutor;)[B
+	public static synthetic fun runBinaryen$default (Lcom/xalitoria/k2wasm/core/WasmOptimizationRunner;[BLjava/lang/String;Ljava/util/List;JLcom/xalitoria/k2wasm/core/CommandExecutor;ILjava/lang/Object;)[B
+}
+
+public abstract interface class com/xalitoria/k2wasm/core/WasmRewriteResult {
+	public abstract fun getBytes ()[B
+	public abstract fun getChanged ()Z
+}
+
+public final class com/xalitoria/k2wasm/core/WasmRewriteResult$Changed : com/xalitoria/k2wasm/core/WasmRewriteResult {
+	public fun <init> ([B)V
+	public final fun component1 ()[B
+	public final fun copy ([B)Lcom/xalitoria/k2wasm/core/WasmRewriteResult$Changed;
+	public static synthetic fun copy$default (Lcom/xalitoria/k2wasm/core/WasmRewriteResult$Changed;[BILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/WasmRewriteResult$Changed;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getBytes ()[B
+	public fun getChanged ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/xalitoria/k2wasm/core/WasmRewriteResult$Unchanged : com/xalitoria/k2wasm/core/WasmRewriteResult {
+	public fun <init> ([BLjava/lang/String;)V
+	public final fun component1 ()[B
+	public final fun component2 ()Ljava/lang/String;
+	public final fun copy ([BLjava/lang/String;)Lcom/xalitoria/k2wasm/core/WasmRewriteResult$Unchanged;
+	public static synthetic fun copy$default (Lcom/xalitoria/k2wasm/core/WasmRewriteResult$Unchanged;[BLjava/lang/String;ILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/WasmRewriteResult$Unchanged;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getBytes ()[B
+	public fun getChanged ()Z
+	public final fun getReason ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/xalitoria/k2wasm/core/WasmRuntimeTarget : java/lang/Enum {
+	public static final field CHASM Lcom/xalitoria/k2wasm/core/WasmRuntimeTarget;
+	public static final field CONSERVATIVE_GC Lcom/xalitoria/k2wasm/core/WasmRuntimeTarget;
+	public static final field Companion Lcom/xalitoria/k2wasm/core/WasmRuntimeTarget$Companion;
+	public static final field PORTABLE_WASM_3 Lcom/xalitoria/k2wasm/core/WasmRuntimeTarget;
+	public static final field WASMTIME Lcom/xalitoria/k2wasm/core/WasmRuntimeTarget;
+	public final fun forbiddenFeatureNames ()Ljava/util/Set;
+	public final fun getCliName ()Ljava/lang/String;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public final fun getSupportsExceptionHandling ()Z
+	public final fun getSupportsExtendedConst ()Z
+	public final fun getSupportsMemory64 ()Z
+	public final fun getSupportsMultiMemory ()Z
+	public final fun getSupportsMultiValue ()Z
+	public final fun getSupportsSimd ()Z
+	public final fun getSupportsStackSwitching ()Z
+	public final fun getSupportsTailCall ()Z
+	public final fun getSupportsThreads ()Z
+	public final fun toSpec ()Lcom/xalitoria/k2wasm/core/WasmTargetSpec;
+	public static fun valueOf (Ljava/lang/String;)Lcom/xalitoria/k2wasm/core/WasmRuntimeTarget;
+	public static fun values ()[Lcom/xalitoria/k2wasm/core/WasmRuntimeTarget;
+}
+
+public final class com/xalitoria/k2wasm/core/WasmRuntimeTarget$Companion {
+	public final fun parse (Ljava/lang/String;)Lcom/xalitoria/k2wasm/core/WasmRuntimeTarget;
+}
+
+public final class com/xalitoria/k2wasm/core/WasmSectionInfo {
+	public fun <init> (ILjava/lang/String;II)V
+	public final fun component1 ()I
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()I
+	public final fun component4 ()I
+	public final fun copy (ILjava/lang/String;II)Lcom/xalitoria/k2wasm/core/WasmSectionInfo;
+	public static synthetic fun copy$default (Lcom/xalitoria/k2wasm/core/WasmSectionInfo;ILjava/lang/String;IIILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/WasmSectionInfo;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getId ()I
+	public final fun getName ()Ljava/lang/String;
+	public final fun getPayloadBytes ()I
+	public final fun getTotalBytes ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/xalitoria/k2wasm/core/WasmStripper {
+	public static final field INSTANCE Lcom/xalitoria/k2wasm/core/WasmStripper;
+	public final fun convertStartToInitialize ([BLjava/lang/String;)[B
+	public static synthetic fun convertStartToInitialize$default (Lcom/xalitoria/k2wasm/core/WasmStripper;[BLjava/lang/String;ILjava/lang/Object;)[B
+	public final fun convertStartToInitializeWithResult ([BLjava/lang/String;)Lcom/xalitoria/k2wasm/core/WasmRewriteResult;
+	public static synthetic fun convertStartToInitializeWithResult$default (Lcom/xalitoria/k2wasm/core/WasmStripper;[BLjava/lang/String;ILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/WasmRewriteResult;
+	public final fun dropExports ([BLjava/util/Set;)[B
+	public final fun dropExportsPass (Ljava/util/Set;)Lcom/xalitoria/k2wasm/core/WasmBinaryPass;
+	public final fun ensureExportedEmptyFunction ([BLjava/lang/String;)[B
+	public static synthetic fun ensureExportedEmptyFunction$default (Lcom/xalitoria/k2wasm/core/WasmStripper;[BLjava/lang/String;ILjava/lang/Object;)[B
+	public final fun ensureExportedEmptyFunctionWithResult ([BLjava/lang/String;)Lcom/xalitoria/k2wasm/core/WasmRewriteResult;
+	public static synthetic fun ensureExportedEmptyFunctionWithResult$default (Lcom/xalitoria/k2wasm/core/WasmStripper;[BLjava/lang/String;ILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/WasmRewriteResult;
+	public final fun pruneDeadInitStringTable ([B)[B
+	public final fun pruneDeadInitStringTableWithResult ([B)Lcom/xalitoria/k2wasm/core/WasmRewriteResult;
+	public final fun stripCustomSections ([BLjava/util/Set;Z)[B
+	public static synthetic fun stripCustomSections$default (Lcom/xalitoria/k2wasm/core/WasmStripper;[BLjava/util/Set;ZILjava/lang/Object;)[B
+	public final fun stripCustomSectionsPass (Ljava/util/Set;Z)Lcom/xalitoria/k2wasm/core/WasmBinaryPass;
+	public static synthetic fun stripCustomSectionsPass$default (Lcom/xalitoria/k2wasm/core/WasmStripper;Ljava/util/Set;ZILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/WasmBinaryPass;
+}
+
+public final class com/xalitoria/k2wasm/core/WasmTargetFeature {
+	public fun <init> (CLjava/lang/String;)V
+	public final fun component1 ()C
+	public final fun component2 ()Ljava/lang/String;
+	public final fun copy (CLjava/lang/String;)Lcom/xalitoria/k2wasm/core/WasmTargetFeature;
+	public static synthetic fun copy$default (Lcom/xalitoria/k2wasm/core/WasmTargetFeature;CLjava/lang/String;ILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/WasmTargetFeature;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getName ()Ljava/lang/String;
+	public final fun getPrefix ()C
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/xalitoria/k2wasm/core/WasmTargetSpec : java/io/Serializable {
+	public fun <init> (Ljava/lang/String;ZZZZZZZZZZZZZZZZ)V
+	public synthetic fun <init> (Ljava/lang/String;ZZZZZZZZZZZZZZZZILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component10 ()Z
+	public final fun component11 ()Z
+	public final fun component12 ()Z
+	public final fun component13 ()Z
+	public final fun component14 ()Z
+	public final fun component15 ()Z
+	public final fun component16 ()Z
+	public final fun component17 ()Z
+	public final fun component2 ()Z
+	public final fun component3 ()Z
+	public final fun component4 ()Z
+	public final fun component5 ()Z
+	public final fun component6 ()Z
+	public final fun component7 ()Z
+	public final fun component8 ()Z
+	public final fun component9 ()Z
+	public final fun copy (Ljava/lang/String;ZZZZZZZZZZZZZZZZ)Lcom/xalitoria/k2wasm/core/WasmTargetSpec;
+	public static synthetic fun copy$default (Lcom/xalitoria/k2wasm/core/WasmTargetSpec;Ljava/lang/String;ZZZZZZZZZZZZZZZZILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/WasmTargetSpec;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun forbiddenFeatureNames ()Ljava/util/Set;
+	public final fun getCliName ()Ljava/lang/String;
+	public final fun getSupportsBulkMemory ()Z
+	public final fun getSupportsExceptionHandling ()Z
+	public final fun getSupportsExtendedConst ()Z
+	public final fun getSupportsFunctionReferences ()Z
+	public final fun getSupportsGc ()Z
+	public final fun getSupportsMemory64 ()Z
+	public final fun getSupportsMultiMemory ()Z
+	public final fun getSupportsMultiValue ()Z
+	public final fun getSupportsMutableGlobals ()Z
+	public final fun getSupportsNontrappingFloatToInt ()Z
+	public final fun getSupportsReferenceTypes ()Z
+	public final fun getSupportsSignExt ()Z
+	public final fun getSupportsSimd ()Z
+	public final fun getSupportsStackSwitching ()Z
+	public final fun getSupportsTailCall ()Z
+	public final fun getSupportsThreads ()Z
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/xalitoria/k2wasm/core/WasmValue : java/io/Serializable {
+	public abstract fun format ()Ljava/lang/String;
+}
+
+public final class com/xalitoria/k2wasm/core/WasmValue$F32 : com/xalitoria/k2wasm/core/WasmValue {
+	public fun <init> (F)V
+	public final fun component1 ()F
+	public final fun copy (F)Lcom/xalitoria/k2wasm/core/WasmValue$F32;
+	public static synthetic fun copy$default (Lcom/xalitoria/k2wasm/core/WasmValue$F32;FILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/WasmValue$F32;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun format ()Ljava/lang/String;
+	public final fun getValue ()F
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/xalitoria/k2wasm/core/WasmValue$F64 : com/xalitoria/k2wasm/core/WasmValue {
+	public fun <init> (D)V
+	public final fun component1 ()D
+	public final fun copy (D)Lcom/xalitoria/k2wasm/core/WasmValue$F64;
+	public static synthetic fun copy$default (Lcom/xalitoria/k2wasm/core/WasmValue$F64;DILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/WasmValue$F64;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun format ()Ljava/lang/String;
+	public final fun getValue ()D
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/xalitoria/k2wasm/core/WasmValue$I32 : com/xalitoria/k2wasm/core/WasmValue {
+	public fun <init> (I)V
+	public final fun component1 ()I
+	public final fun copy (I)Lcom/xalitoria/k2wasm/core/WasmValue$I32;
+	public static synthetic fun copy$default (Lcom/xalitoria/k2wasm/core/WasmValue$I32;IILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/WasmValue$I32;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun format ()Ljava/lang/String;
+	public final fun getValue ()I
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/xalitoria/k2wasm/core/WasmValue$I64 : com/xalitoria/k2wasm/core/WasmValue {
+	public fun <init> (J)V
+	public final fun component1 ()J
+	public final fun copy (J)Lcom/xalitoria/k2wasm/core/WasmValue$I64;
+	public static synthetic fun copy$default (Lcom/xalitoria/k2wasm/core/WasmValue$I64;JILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/WasmValue$I64;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun format ()Ljava/lang/String;
+	public final fun getValue ()J
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+

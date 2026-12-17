@@ -1,0 +1,145 @@
+// Klib ABI Dump
+// Targets: [iosArm64, iosSimulatorArm64, iosX64, linuxArm64, linuxX64, macosArm64, mingwX64, wasmJs, wasmWasi]
+// Alias: native => [iosArm64, iosSimulatorArm64, iosX64, linuxArm64, linuxX64, macosArm64, mingwX64]
+// Rendering settings:
+// - Signature version: 2
+// - Show manifest properties: true
+// - Show declarations: true
+
+// Library unique name: <com.xalitoria.k2wasm:k2wasm-runtime>
+open annotation class com.xalitoria.k2wasm.runtime/WasmAllocates : kotlin/Annotation { // com.xalitoria.k2wasm.runtime/WasmAllocates|null[0]
+    constructor <init>(kotlin/String = ...) // com.xalitoria.k2wasm.runtime/WasmAllocates.<init>|<init>(kotlin.String){}[0]
+
+    final val reason // com.xalitoria.k2wasm.runtime/WasmAllocates.reason|{}reason[0]
+        final fun <get-reason>(): kotlin/String // com.xalitoria.k2wasm.runtime/WasmAllocates.reason.<get-reason>|<get-reason>(){}[0]
+}
+
+open annotation class com.xalitoria.k2wasm.runtime/WasmCapability : kotlin/Annotation { // com.xalitoria.k2wasm.runtime/WasmCapability|null[0]
+    constructor <init>(kotlin/String) // com.xalitoria.k2wasm.runtime/WasmCapability.<init>|<init>(kotlin.String){}[0]
+
+    final val name // com.xalitoria.k2wasm.runtime/WasmCapability.name|{}name[0]
+        final fun <get-name>(): kotlin/String // com.xalitoria.k2wasm.runtime/WasmCapability.name.<get-name>|<get-name>(){}[0]
+}
+
+open annotation class com.xalitoria.k2wasm.runtime/WasmFuelBudget : kotlin/Annotation { // com.xalitoria.k2wasm.runtime/WasmFuelBudget|null[0]
+    constructor <init>(kotlin/Long) // com.xalitoria.k2wasm.runtime/WasmFuelBudget.<init>|<init>(kotlin.Long){}[0]
+
+    final val maxInstructions // com.xalitoria.k2wasm.runtime/WasmFuelBudget.maxInstructions|{}maxInstructions[0]
+        final fun <get-maxInstructions>(): kotlin/Long // com.xalitoria.k2wasm.runtime/WasmFuelBudget.maxInstructions.<get-maxInstructions>|<get-maxInstructions>(){}[0]
+}
+
+open annotation class com.xalitoria.k2wasm.runtime/WasmNoAlloc : kotlin/Annotation { // com.xalitoria.k2wasm.runtime/WasmNoAlloc|null[0]
+    constructor <init>(kotlin/String = ...) // com.xalitoria.k2wasm.runtime/WasmNoAlloc.<init>|<init>(kotlin.String){}[0]
+
+    final val reason // com.xalitoria.k2wasm.runtime/WasmNoAlloc.reason|{}reason[0]
+        final fun <get-reason>(): kotlin/String // com.xalitoria.k2wasm.runtime/WasmNoAlloc.reason.<get-reason>|<get-reason>(){}[0]
+}
+
+final class com.xalitoria.k2wasm.runtime/ScratchBuffer { // com.xalitoria.k2wasm.runtime/ScratchBuffer|null[0]
+    final val baseAddress // com.xalitoria.k2wasm.runtime/ScratchBuffer.baseAddress|{}baseAddress[0]
+        final fun <get-baseAddress>(): kotlin/Int // com.xalitoria.k2wasm.runtime/ScratchBuffer.baseAddress.<get-baseAddress>|<get-baseAddress>(){}[0]
+    final val capacityBytes // com.xalitoria.k2wasm.runtime/ScratchBuffer.capacityBytes|{}capacityBytes[0]
+        final fun <get-capacityBytes>(): kotlin/Int // com.xalitoria.k2wasm.runtime/ScratchBuffer.capacityBytes.<get-capacityBytes>|<get-capacityBytes>(){}[0]
+
+    final fun addressAt(kotlin/Int): kotlin/Int // com.xalitoria.k2wasm.runtime/ScratchBuffer.addressAt|addressAt(kotlin.Int){}[0]
+    final fun clear(kotlin/Int = ..., kotlin/Int = ...) // com.xalitoria.k2wasm.runtime/ScratchBuffer.clear|clear(kotlin.Int;kotlin.Int){}[0]
+    final fun getByte(kotlin/Int): kotlin/Byte // com.xalitoria.k2wasm.runtime/ScratchBuffer.getByte|getByte(kotlin.Int){}[0]
+    final fun getDoubleBe(kotlin/Int): kotlin/Double // com.xalitoria.k2wasm.runtime/ScratchBuffer.getDoubleBe|getDoubleBe(kotlin.Int){}[0]
+    final fun getDoubleLe(kotlin/Int): kotlin/Double // com.xalitoria.k2wasm.runtime/ScratchBuffer.getDoubleLe|getDoubleLe(kotlin.Int){}[0]
+    final fun getFloatBe(kotlin/Int): kotlin/Float // com.xalitoria.k2wasm.runtime/ScratchBuffer.getFloatBe|getFloatBe(kotlin.Int){}[0]
+    final fun getFloatLe(kotlin/Int): kotlin/Float // com.xalitoria.k2wasm.runtime/ScratchBuffer.getFloatLe|getFloatLe(kotlin.Int){}[0]
+    final fun getIntBe(kotlin/Int): kotlin/Int // com.xalitoria.k2wasm.runtime/ScratchBuffer.getIntBe|getIntBe(kotlin.Int){}[0]
+    final fun getIntLe(kotlin/Int): kotlin/Int // com.xalitoria.k2wasm.runtime/ScratchBuffer.getIntLe|getIntLe(kotlin.Int){}[0]
+    final fun getLongBe(kotlin/Int): kotlin/Long // com.xalitoria.k2wasm.runtime/ScratchBuffer.getLongBe|getLongBe(kotlin.Int){}[0]
+    final fun getLongLe(kotlin/Int): kotlin/Long // com.xalitoria.k2wasm.runtime/ScratchBuffer.getLongLe|getLongLe(kotlin.Int){}[0]
+    final fun getShortBe(kotlin/Int): kotlin/Short // com.xalitoria.k2wasm.runtime/ScratchBuffer.getShortBe|getShortBe(kotlin.Int){}[0]
+    final fun getShortLe(kotlin/Int): kotlin/Short // com.xalitoria.k2wasm.runtime/ScratchBuffer.getShortLe|getShortLe(kotlin.Int){}[0]
+    final fun putByte(kotlin/Int, kotlin/Byte) // com.xalitoria.k2wasm.runtime/ScratchBuffer.putByte|putByte(kotlin.Int;kotlin.Byte){}[0]
+    final fun putDoubleBe(kotlin/Int, kotlin/Double) // com.xalitoria.k2wasm.runtime/ScratchBuffer.putDoubleBe|putDoubleBe(kotlin.Int;kotlin.Double){}[0]
+    final fun putDoubleLe(kotlin/Int, kotlin/Double) // com.xalitoria.k2wasm.runtime/ScratchBuffer.putDoubleLe|putDoubleLe(kotlin.Int;kotlin.Double){}[0]
+    final fun putFloatBe(kotlin/Int, kotlin/Float) // com.xalitoria.k2wasm.runtime/ScratchBuffer.putFloatBe|putFloatBe(kotlin.Int;kotlin.Float){}[0]
+    final fun putFloatLe(kotlin/Int, kotlin/Float) // com.xalitoria.k2wasm.runtime/ScratchBuffer.putFloatLe|putFloatLe(kotlin.Int;kotlin.Float){}[0]
+    final fun putIntBe(kotlin/Int, kotlin/Int) // com.xalitoria.k2wasm.runtime/ScratchBuffer.putIntBe|putIntBe(kotlin.Int;kotlin.Int){}[0]
+    final fun putIntLe(kotlin/Int, kotlin/Int) // com.xalitoria.k2wasm.runtime/ScratchBuffer.putIntLe|putIntLe(kotlin.Int;kotlin.Int){}[0]
+    final fun putLongBe(kotlin/Int, kotlin/Long) // com.xalitoria.k2wasm.runtime/ScratchBuffer.putLongBe|putLongBe(kotlin.Int;kotlin.Long){}[0]
+    final fun putLongLe(kotlin/Int, kotlin/Long) // com.xalitoria.k2wasm.runtime/ScratchBuffer.putLongLe|putLongLe(kotlin.Int;kotlin.Long){}[0]
+    final fun putShortBe(kotlin/Int, kotlin/Short) // com.xalitoria.k2wasm.runtime/ScratchBuffer.putShortBe|putShortBe(kotlin.Int;kotlin.Short){}[0]
+    final fun putShortLe(kotlin/Int, kotlin/Short) // com.xalitoria.k2wasm.runtime/ScratchBuffer.putShortLe|putShortLe(kotlin.Int;kotlin.Short){}[0]
+    final fun readBytes(kotlin/Int, kotlin/ByteArray, kotlin/Int = ..., kotlin/Int = ...) // com.xalitoria.k2wasm.runtime/ScratchBuffer.readBytes|readBytes(kotlin.Int;kotlin.ByteArray;kotlin.Int;kotlin.Int){}[0]
+    final fun readUtf8(kotlin/Int, kotlin/Int): kotlin/String // com.xalitoria.k2wasm.runtime/ScratchBuffer.readUtf8|readUtf8(kotlin.Int;kotlin.Int){}[0]
+    final fun release() // com.xalitoria.k2wasm.runtime/ScratchBuffer.release|release(){}[0]
+    final fun writeBytes(kotlin/Int, kotlin/ByteArray, kotlin/Int = ..., kotlin/Int = ...) // com.xalitoria.k2wasm.runtime/ScratchBuffer.writeBytes|writeBytes(kotlin.Int;kotlin.ByteArray;kotlin.Int;kotlin.Int){}[0]
+    final fun writeUtf8(kotlin/Int, kotlin/CharSequence): kotlin/Int // com.xalitoria.k2wasm.runtime/ScratchBuffer.writeUtf8|writeUtf8(kotlin.Int;kotlin.CharSequence){}[0]
+
+    // Targets: [native, wasmJs]
+    constructor <init>(kotlin/Int) // com.xalitoria.k2wasm.runtime/ScratchBuffer.<init>|<init>(kotlin.Int){}[0]
+
+    // Targets: [native, wasmJs]
+    final fun backingArray(): kotlin/ByteArray // com.xalitoria.k2wasm.runtime/ScratchBuffer.backingArray|backingArray(){}[0]
+
+    // Targets: [native, wasmJs]
+    final object Companion { // com.xalitoria.k2wasm.runtime/ScratchBuffer.Companion|null[0]
+        final fun forJvmTesting(kotlin/Int = ...): com.xalitoria.k2wasm.runtime/ScratchBuffer // com.xalitoria.k2wasm.runtime/ScratchBuffer.Companion.forJvmTesting|forJvmTesting(kotlin.Int){}[0]
+        final fun forTesting(kotlin/Int = ...): com.xalitoria.k2wasm.runtime/ScratchBuffer // com.xalitoria.k2wasm.runtime/ScratchBuffer.Companion.forTesting|forTesting(kotlin.Int){}[0]
+    }
+
+    // Targets: [wasmWasi]
+    constructor <init>(kotlin.wasm.unsafe/Pointer, kotlin/Int) // com.xalitoria.k2wasm.runtime/ScratchBuffer.<init>|<init>(kotlin.wasm.unsafe.Pointer;kotlin.Int){}[0]
+}
+
+final class com.xalitoria.k2wasm.runtime/ScratchCursor { // com.xalitoria.k2wasm.runtime/ScratchCursor|null[0]
+    constructor <init>(com.xalitoria.k2wasm.runtime/ScratchBuffer, kotlin/Int = ..., kotlin/Int = ...) // com.xalitoria.k2wasm.runtime/ScratchCursor.<init>|<init>(com.xalitoria.k2wasm.runtime.ScratchBuffer;kotlin.Int;kotlin.Int){}[0]
+
+    final val remaining // com.xalitoria.k2wasm.runtime/ScratchCursor.remaining|{}remaining[0]
+        final fun <get-remaining>(): kotlin/Int // com.xalitoria.k2wasm.runtime/ScratchCursor.remaining.<get-remaining>|<get-remaining>(){}[0]
+
+    final var position // com.xalitoria.k2wasm.runtime/ScratchCursor.position|{}position[0]
+        final fun <get-position>(): kotlin/Int // com.xalitoria.k2wasm.runtime/ScratchCursor.position.<get-position>|<get-position>(){}[0]
+
+    final fun readBoolean(): kotlin/Boolean // com.xalitoria.k2wasm.runtime/ScratchCursor.readBoolean|readBoolean(){}[0]
+    final fun readByte(): kotlin/Byte // com.xalitoria.k2wasm.runtime/ScratchCursor.readByte|readByte(){}[0]
+    final fun readBytes(kotlin/ByteArray, kotlin/Int = ..., kotlin/Int = ...) // com.xalitoria.k2wasm.runtime/ScratchCursor.readBytes|readBytes(kotlin.ByteArray;kotlin.Int;kotlin.Int){}[0]
+    final fun readDoubleBe(): kotlin/Double // com.xalitoria.k2wasm.runtime/ScratchCursor.readDoubleBe|readDoubleBe(){}[0]
+    final fun readDoubleLe(): kotlin/Double // com.xalitoria.k2wasm.runtime/ScratchCursor.readDoubleLe|readDoubleLe(){}[0]
+    final fun readFloatBe(): kotlin/Float // com.xalitoria.k2wasm.runtime/ScratchCursor.readFloatBe|readFloatBe(){}[0]
+    final fun readFloatLe(): kotlin/Float // com.xalitoria.k2wasm.runtime/ScratchCursor.readFloatLe|readFloatLe(){}[0]
+    final fun readIntBe(): kotlin/Int // com.xalitoria.k2wasm.runtime/ScratchCursor.readIntBe|readIntBe(){}[0]
+    final fun readIntLe(): kotlin/Int // com.xalitoria.k2wasm.runtime/ScratchCursor.readIntLe|readIntLe(){}[0]
+    final fun readLongBe(): kotlin/Long // com.xalitoria.k2wasm.runtime/ScratchCursor.readLongBe|readLongBe(){}[0]
+    final fun readLongLe(): kotlin/Long // com.xalitoria.k2wasm.runtime/ScratchCursor.readLongLe|readLongLe(){}[0]
+    final fun readShortBe(): kotlin/Short // com.xalitoria.k2wasm.runtime/ScratchCursor.readShortBe|readShortBe(){}[0]
+    final fun readShortLe(): kotlin/Short // com.xalitoria.k2wasm.runtime/ScratchCursor.readShortLe|readShortLe(){}[0]
+    final fun readUByte(): kotlin/Int // com.xalitoria.k2wasm.runtime/ScratchCursor.readUByte|readUByte(){}[0]
+    final fun readUIntBe(): kotlin/Long // com.xalitoria.k2wasm.runtime/ScratchCursor.readUIntBe|readUIntBe(){}[0]
+    final fun readUIntLe(): kotlin/Long // com.xalitoria.k2wasm.runtime/ScratchCursor.readUIntLe|readUIntLe(){}[0]
+    final fun readUShortBe(): kotlin/Int // com.xalitoria.k2wasm.runtime/ScratchCursor.readUShortBe|readUShortBe(){}[0]
+    final fun readUShortLe(): kotlin/Int // com.xalitoria.k2wasm.runtime/ScratchCursor.readUShortLe|readUShortLe(){}[0]
+    final fun readUtf8(kotlin/Int): kotlin/String // com.xalitoria.k2wasm.runtime/ScratchCursor.readUtf8|readUtf8(kotlin.Int){}[0]
+    final fun readVarInt(): kotlin/Int // com.xalitoria.k2wasm.runtime/ScratchCursor.readVarInt|readVarInt(){}[0]
+    final fun reset(kotlin/Int = ...) // com.xalitoria.k2wasm.runtime/ScratchCursor.reset|reset(kotlin.Int){}[0]
+    final fun skip(kotlin/Int) // com.xalitoria.k2wasm.runtime/ScratchCursor.skip|skip(kotlin.Int){}[0]
+    final fun writeBoolean(kotlin/Boolean) // com.xalitoria.k2wasm.runtime/ScratchCursor.writeBoolean|writeBoolean(kotlin.Boolean){}[0]
+    final fun writeByte(kotlin/Byte) // com.xalitoria.k2wasm.runtime/ScratchCursor.writeByte|writeByte(kotlin.Byte){}[0]
+    final fun writeBytes(kotlin/ByteArray, kotlin/Int = ..., kotlin/Int = ...) // com.xalitoria.k2wasm.runtime/ScratchCursor.writeBytes|writeBytes(kotlin.ByteArray;kotlin.Int;kotlin.Int){}[0]
+    final fun writeDoubleBe(kotlin/Double) // com.xalitoria.k2wasm.runtime/ScratchCursor.writeDoubleBe|writeDoubleBe(kotlin.Double){}[0]
+    final fun writeDoubleLe(kotlin/Double) // com.xalitoria.k2wasm.runtime/ScratchCursor.writeDoubleLe|writeDoubleLe(kotlin.Double){}[0]
+    final fun writeFloatBe(kotlin/Float) // com.xalitoria.k2wasm.runtime/ScratchCursor.writeFloatBe|writeFloatBe(kotlin.Float){}[0]
+    final fun writeFloatLe(kotlin/Float) // com.xalitoria.k2wasm.runtime/ScratchCursor.writeFloatLe|writeFloatLe(kotlin.Float){}[0]
+    final fun writeIntBe(kotlin/Int) // com.xalitoria.k2wasm.runtime/ScratchCursor.writeIntBe|writeIntBe(kotlin.Int){}[0]
+    final fun writeIntLe(kotlin/Int) // com.xalitoria.k2wasm.runtime/ScratchCursor.writeIntLe|writeIntLe(kotlin.Int){}[0]
+    final fun writeLongBe(kotlin/Long) // com.xalitoria.k2wasm.runtime/ScratchCursor.writeLongBe|writeLongBe(kotlin.Long){}[0]
+    final fun writeLongLe(kotlin/Long) // com.xalitoria.k2wasm.runtime/ScratchCursor.writeLongLe|writeLongLe(kotlin.Long){}[0]
+    final fun writeShortBe(kotlin/Short) // com.xalitoria.k2wasm.runtime/ScratchCursor.writeShortBe|writeShortBe(kotlin.Short){}[0]
+    final fun writeShortLe(kotlin/Short) // com.xalitoria.k2wasm.runtime/ScratchCursor.writeShortLe|writeShortLe(kotlin.Short){}[0]
+    final fun writeUtf8(kotlin/CharSequence): kotlin/Int // com.xalitoria.k2wasm.runtime/ScratchCursor.writeUtf8|writeUtf8(kotlin.CharSequence){}[0]
+    final fun writeVarInt(kotlin/Int): kotlin/Int // com.xalitoria.k2wasm.runtime/ScratchCursor.writeVarInt|writeVarInt(kotlin.Int){}[0]
+}
+
+final const val com.xalitoria.k2wasm.runtime/DEFAULT_SCRATCH_CAPACITY_BYTES // com.xalitoria.k2wasm.runtime/DEFAULT_SCRATCH_CAPACITY_BYTES|{}DEFAULT_SCRATCH_CAPACITY_BYTES[0]
+    final fun <get-DEFAULT_SCRATCH_CAPACITY_BYTES>(): kotlin/Int // com.xalitoria.k2wasm.runtime/DEFAULT_SCRATCH_CAPACITY_BYTES.<get-DEFAULT_SCRATCH_CAPACITY_BYTES>|<get-DEFAULT_SCRATCH_CAPACITY_BYTES>(){}[0]
+
+final fun (com.xalitoria.k2wasm.runtime/ScratchBuffer).com.xalitoria.k2wasm.runtime/sliceAddress(kotlin/Int, kotlin/Int): kotlin/Int // com.xalitoria.k2wasm.runtime/sliceAddress|sliceAddress@com.xalitoria.k2wasm.runtime.ScratchBuffer(kotlin.Int;kotlin.Int){}[0]
+final fun com.xalitoria.k2wasm.runtime/allocateScratchBuffer(kotlin/Int = ...): com.xalitoria.k2wasm.runtime/ScratchBuffer // com.xalitoria.k2wasm.runtime/allocateScratchBuffer|allocateScratchBuffer(kotlin.Int){}[0]
+final fun com.xalitoria.k2wasm.runtime/checkBounds(kotlin/Boolean) // com.xalitoria.k2wasm.runtime/checkBounds|checkBounds(kotlin.Boolean){}[0]
+final inline fun <#A: kotlin/Any?> (com.xalitoria.k2wasm.runtime/ScratchBuffer).com.xalitoria.k2wasm.runtime/withCursor(kotlin/Int = ..., kotlin/Int = ..., kotlin/Function1<com.xalitoria.k2wasm.runtime/ScratchCursor, #A>): #A // com.xalitoria.k2wasm.runtime/withCursor|withCursor@com.xalitoria.k2wasm.runtime.ScratchBuffer(kotlin.Int;kotlin.Int;kotlin.Function1<com.xalitoria.k2wasm.runtime.ScratchCursor,0:0>){0§<kotlin.Any?>}[0]
+final inline fun <#A: kotlin/Any?> com.xalitoria.k2wasm.runtime/withScratchBuffer(kotlin/Int = ..., kotlin/Function1<com.xalitoria.k2wasm.runtime/ScratchBuffer, #A>): #A // com.xalitoria.k2wasm.runtime/withScratchBuffer|withScratchBuffer(kotlin.Int;kotlin.Function1<com.xalitoria.k2wasm.runtime.ScratchBuffer,0:0>){0§<kotlin.Any?>}[0]

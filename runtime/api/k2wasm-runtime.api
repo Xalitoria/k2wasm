@@ -1,0 +1,129 @@
+public final class com/xalitoria/k2wasm/runtime/ByteArrayScratchBufferKt {
+	public static final fun allocateScratchBuffer (I)Lcom/xalitoria/k2wasm/runtime/ScratchBuffer;
+	public static synthetic fun allocateScratchBuffer$default (IILjava/lang/Object;)Lcom/xalitoria/k2wasm/runtime/ScratchBuffer;
+	public static final fun withScratchBuffer (ILkotlin/jvm/functions/Function1;)Ljava/lang/Object;
+	public static synthetic fun withScratchBuffer$default (ILkotlin/jvm/functions/Function1;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class com/xalitoria/k2wasm/runtime/ScratchBuffer {
+	public static final field Companion Lcom/xalitoria/k2wasm/runtime/ScratchBuffer$Companion;
+	public fun <init> (I)V
+	public final fun addressAt (I)I
+	public final fun backingArray ()[B
+	public final fun clear (II)V
+	public static synthetic fun clear$default (Lcom/xalitoria/k2wasm/runtime/ScratchBuffer;IIILjava/lang/Object;)V
+	public final fun getBaseAddress ()I
+	public final fun getByte (I)B
+	public final fun getCapacityBytes ()I
+	public final fun getDoubleBe (I)D
+	public final fun getDoubleLe (I)D
+	public final fun getFloatBe (I)F
+	public final fun getFloatLe (I)F
+	public final fun getIntBe (I)I
+	public final fun getIntLe (I)I
+	public final fun getLongBe (I)J
+	public final fun getLongLe (I)J
+	public final fun getShortBe (I)S
+	public final fun getShortLe (I)S
+	public final fun putByte (IB)V
+	public final fun putDoubleBe (ID)V
+	public final fun putDoubleLe (ID)V
+	public final fun putFloatBe (IF)V
+	public final fun putFloatLe (IF)V
+	public final fun putIntBe (II)V
+	public final fun putIntLe (II)V
+	public final fun putLongBe (IJ)V
+	public final fun putLongLe (IJ)V
+	public final fun putShortBe (IS)V
+	public final fun putShortLe (IS)V
+	public final fun readBytes (I[BII)V
+	public static synthetic fun readBytes$default (Lcom/xalitoria/k2wasm/runtime/ScratchBuffer;I[BIIILjava/lang/Object;)V
+	public final fun readUtf8 (II)Ljava/lang/String;
+	public final fun release ()V
+	public final fun writeBytes (I[BII)V
+	public static synthetic fun writeBytes$default (Lcom/xalitoria/k2wasm/runtime/ScratchBuffer;I[BIIILjava/lang/Object;)V
+	public final fun writeUtf8 (ILjava/lang/CharSequence;)I
+}
+
+public final class com/xalitoria/k2wasm/runtime/ScratchBuffer$Companion {
+	public final fun forJvmTesting (I)Lcom/xalitoria/k2wasm/runtime/ScratchBuffer;
+	public static synthetic fun forJvmTesting$default (Lcom/xalitoria/k2wasm/runtime/ScratchBuffer$Companion;IILjava/lang/Object;)Lcom/xalitoria/k2wasm/runtime/ScratchBuffer;
+	public final fun forTesting (I)Lcom/xalitoria/k2wasm/runtime/ScratchBuffer;
+	public static synthetic fun forTesting$default (Lcom/xalitoria/k2wasm/runtime/ScratchBuffer$Companion;IILjava/lang/Object;)Lcom/xalitoria/k2wasm/runtime/ScratchBuffer;
+}
+
+public final class com/xalitoria/k2wasm/runtime/ScratchBufferKt {
+	public static final field DEFAULT_SCRATCH_CAPACITY_BYTES I
+	public static final fun checkBounds (Z)V
+	public static final fun sliceAddress (Lcom/xalitoria/k2wasm/runtime/ScratchBuffer;II)I
+	public static final fun withCursor (Lcom/xalitoria/k2wasm/runtime/ScratchBuffer;IILkotlin/jvm/functions/Function1;)Ljava/lang/Object;
+	public static synthetic fun withCursor$default (Lcom/xalitoria/k2wasm/runtime/ScratchBuffer;IILkotlin/jvm/functions/Function1;ILjava/lang/Object;)Ljava/lang/Object;
+}
+
+public final class com/xalitoria/k2wasm/runtime/ScratchCursor {
+	public fun <init> (Lcom/xalitoria/k2wasm/runtime/ScratchBuffer;II)V
+	public synthetic fun <init> (Lcom/xalitoria/k2wasm/runtime/ScratchBuffer;IIILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun getPosition ()I
+	public final fun getRemaining ()I
+	public final fun readBoolean ()Z
+	public final fun readByte ()B
+	public final fun readBytes ([BII)V
+	public static synthetic fun readBytes$default (Lcom/xalitoria/k2wasm/runtime/ScratchCursor;[BIIILjava/lang/Object;)V
+	public final fun readDoubleBe ()D
+	public final fun readDoubleLe ()D
+	public final fun readFloatBe ()F
+	public final fun readFloatLe ()F
+	public final fun readIntBe ()I
+	public final fun readIntLe ()I
+	public final fun readLongBe ()J
+	public final fun readLongLe ()J
+	public final fun readShortBe ()S
+	public final fun readShortLe ()S
+	public final fun readUByte ()I
+	public final fun readUIntBe ()J
+	public final fun readUIntLe ()J
+	public final fun readUShortBe ()I
+	public final fun readUShortLe ()I
+	public final fun readUtf8 (I)Ljava/lang/String;
+	public final fun readVarInt ()I
+	public final fun reset (I)V
+	public static synthetic fun reset$default (Lcom/xalitoria/k2wasm/runtime/ScratchCursor;IILjava/lang/Object;)V
+	public final fun skip (I)V
+	public final fun writeBoolean (Z)V
+	public final fun writeByte (B)V
+	public final fun writeBytes ([BII)V
+	public static synthetic fun writeBytes$default (Lcom/xalitoria/k2wasm/runtime/ScratchCursor;[BIIILjava/lang/Object;)V
+	public final fun writeDoubleBe (D)V
+	public final fun writeDoubleLe (D)V
+	public final fun writeFloatBe (F)V
+	public final fun writeFloatLe (F)V
+	public final fun writeIntBe (I)V
+	public final fun writeIntLe (I)V
+	public final fun writeLongBe (J)V
+	public final fun writeLongLe (J)V
+	public final fun writeShortBe (S)V
+	public final fun writeShortLe (S)V
+	public final fun writeUtf8 (Ljava/lang/CharSequence;)I
+	public final fun writeVarInt (I)I
+}
+
+public abstract interface annotation class com/xalitoria/k2wasm/runtime/WasmAllocates : java/lang/annotation/Annotation {
+	public abstract fun reason ()Ljava/lang/String;
+}
+
+public abstract interface annotation class com/xalitoria/k2wasm/runtime/WasmCapability : java/lang/annotation/Annotation {
+	public abstract fun name ()Ljava/lang/String;
+}
+
+public abstract interface annotation class com/xalitoria/k2wasm/runtime/WasmCapability$Container : java/lang/annotation/Annotation {
+	public abstract fun value ()[Lcom/xalitoria/k2wasm/runtime/WasmCapability;
+}
+
+public abstract interface annotation class com/xalitoria/k2wasm/runtime/WasmFuelBudget : java/lang/annotation/Annotation {
+	public abstract fun maxInstructions ()J
+}
+
+public abstract interface annotation class com/xalitoria/k2wasm/runtime/WasmNoAlloc : java/lang/annotation/Annotation {
+	public abstract fun reason ()Ljava/lang/String;
+}
+
