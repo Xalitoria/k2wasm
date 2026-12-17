@@ -68,6 +68,14 @@ data class MockMemoryWrite(
     val capParamIndex: Int? = 1,
     val returnI32: Int? = null,
 ) : Serializable {
+    init {
+        require(ptrParamIndex >= 0) {
+            "ptrParamIndex for '$qualifiedImportName' must be >= 0 (got $ptrParamIndex)."
+        }
+        require(capParamIndex == null || capParamIndex >= 0) {
+            "capParamIndex for '$qualifiedImportName' must be >= 0 (got $capParamIndex)."
+        }
+    }
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is MockMemoryWrite) return false
@@ -93,7 +101,16 @@ data class HostCallMemoryCapture(
     val qualifiedImportName: String,
     val ptrParamIndex: Int = 0,
     val lenParamIndex: Int = 1,
-) : Serializable
+) : Serializable {
+    init {
+        require(ptrParamIndex >= 0) {
+            "ptrParamIndex for '$qualifiedImportName' must be >= 0 (got $ptrParamIndex)."
+        }
+        require(lenParamIndex >= 0) {
+            "lenParamIndex for '$qualifiedImportName' must be >= 0 (got $lenParamIndex)."
+        }
+    }
+}
 
 /** Snapshot of guest linear-memory bytes read during a recorded host-import invocation. */
 data class CapturedMemorySlice(
@@ -136,6 +153,11 @@ data class RecordedHostCall(
 /**
  * Assertion over outbound host-import calls captured by [ChasmVerifier].
  *
+ * When [expectedArgs] is `null`, any argument list (regardless of arity) matches. When non-null,
+ * argument count must match and each non-null element must match the recorded argument at that
+ * index; `null` elements act as per-argument wildcards (for example, matching a dynamic linear
+ * memory pointer alongside an asserted entity ID).
+ *
  * When [expectedCount] is `null`, at least one matching call is required; set `expectedCount = 0`
  * to assert that no matching call occurred. When [expectedBytes] is non-null, [ptrParamIndex] and
  * [lenParamIndex] must be provided so [ChasmVerifier] snapshots the slice from guest linear memory
@@ -143,7 +165,7 @@ data class RecordedHostCall(
  */
 data class ExpectedHostCall(
     val qualifiedImportName: String,
-    val expectedArgs: List<WasmValue>? = null,
+    val expectedArgs: List<WasmValue?>? = null,
     val expectedCount: Int? = null,
     val ptrParamIndex: Int? = null,
     val lenParamIndex: Int? = null,
@@ -156,13 +178,19 @@ data class ExpectedHostCall(
         require((ptrParamIndex == null) == (lenParamIndex == null)) {
             "ptrParamIndex and lenParamIndex for '$qualifiedImportName' must both be set or both be null."
         }
+        require(ptrParamIndex == null || ptrParamIndex >= 0) {
+            "ptrParamIndex for '$qualifiedImportName' must be >= 0 (got $ptrParamIndex)."
+        }
+        require(lenParamIndex == null || lenParamIndex >= 0) {
+            "lenParamIndex for '$qualifiedImportName' must be >= 0 (got $lenParamIndex)."
+        }
         require(expectedBytes == null || ptrParamIndex != null) {
             "expectedBytes for '$qualifiedImportName' requires both ptrParamIndex and lenParamIndex."
         }
     }
 
     fun formatMatcher(): String {
-        val argsText = expectedArgs?.joinToString(", ") { it.format() } ?: "*"
+        val argsText = expectedArgs?.joinToString(", ") { it?.format() ?: "_" } ?: "*"
         val bytesText = expectedBytes?.let { " [${ptrParamIndex}:${lenParamIndex}]=0x${it.toHexStringLower()}" } ?: ""
         return "$qualifiedImportName($argsText)$bytesText"
     }
@@ -335,26 +363,59 @@ object ChasmVerifier {
             }
             val qualified = "${imp.moduleName}.${imp.entityName}"
             val fnType = externalType.functionType
+            val paramTypes = fnType.params.types
+            val resultTypes = fnType.results.types
+            val signatureText = WasmBinaryInspector.formatFunctionType(fnType)
             val slicesToCapture = capturesByImport[qualified]?.toList().orEmpty()
-            val delegateFn = when {
-                imp.moduleName == "wasi_snapshot_preview1" ->
-                    buildSafeWasiFunction(imp.entityName, wasmStore, memoryHolder, stdoutLines, stderrLines)
-                else -> null
-            } ?: memoryWritesByImport[qualified]?.takeIf { it.isNotEmpty() }?.let { writeSpecs ->
-                buildMemoryWriteStub(wasmStore, memoryHolder, writeSpecs, fnType.results.types)
-            } ?: run {
-                if (!autoStubHostImports && qualified !in mockI32Returns && qualified !in mockI64Returns) {
-                    errors.add("Unbound host import '$qualified' (enable autoStubHostImports or provide a mock return).")
-                    continue
+            var captureInvalid = false
+            for ((ptrIdx, lenIdx) in slicesToCapture) {
+                if (!paramTypes.isI32At(ptrIdx) || !paramTypes.isI32At(lenIdx)) {
+                    errors.add(
+                        "Memory capture for import '$qualified' requires i32 parameter indices ($ptrIdx, $lenIdx), " +
+                            "but import signature is '$signatureText'.",
+                    )
+                    captureInvalid = true
                 }
-                buildNumericStub(qualified, fnType.results.types, mockI32Returns, mockI64Returns) ?: run {
-                    errors.add("Cannot auto-stub import '$qualified' returning non-numeric value types.")
-                    continue
+            }
+            if (captureInvalid) continue
+
+            val expectedWasiSig = if (imp.moduleName == "wasi_snapshot_preview1") {
+                WasmContract.SAFE_WASI_PREVIEW1_SIGNATURES[imp.entityName]
+            } else {
+                null
+            }
+            val writeSpecs = memoryWritesByImport[qualified]?.takeIf { it.isNotEmpty() }
+            val delegateFn: HostFunction = when {
+                expectedWasiSig != null -> {
+                    if (signatureText != expectedWasiSig) {
+                        errors.add("WASI import '$qualified' has signature '$signatureText', expected '$expectedWasiSig'.")
+                        continue
+                    }
+                    buildSafeWasiFunction(imp.entityName, wasmStore, memoryHolder, stdoutLines, stderrLines)
+                        ?: error("Missing safe WASI stub for '${imp.entityName}'.")
+                }
+                writeSpecs != null -> {
+                    val writeErrors = validateMemoryWriteSpecs(qualified, writeSpecs, paramTypes, resultTypes, signatureText)
+                    if (writeErrors.isNotEmpty()) {
+                        errors.addAll(writeErrors)
+                        continue
+                    }
+                    buildMemoryWriteStub(wasmStore, memoryHolder, writeSpecs, paramTypes, resultTypes)
+                }
+                else -> {
+                    if (!autoStubHostImports && qualified !in mockI32Returns && qualified !in mockI64Returns) {
+                        errors.add("Unbound host import '$qualified' (enable autoStubHostImports or provide a mock return).")
+                        continue
+                    }
+                    buildNumericStub(qualified, resultTypes, mockI32Returns, mockI64Returns) ?: run {
+                        errors.add("Cannot auto-stub import '$qualified' returning non-numeric value types.")
+                        continue
+                    }
                 }
             }
             val recordedFn = wrapRecording(
                 qualifiedName = qualified,
-                paramTypes = fnType.params.types,
+                paramTypes = paramTypes,
                 store = wasmStore,
                 memoryHolder = memoryHolder,
                 slicesToCapture = slicesToCapture,
@@ -611,7 +672,7 @@ object ChasmVerifier {
             val mem = memoryHolder[0]
             buildList {
                 for ((ptrIdx, lenIdx) in slicesToCapture) {
-                    if (ptrIdx in paramTypes.indices && lenIdx in paramTypes.indices && mem != null) {
+                    if (paramTypes.isI32At(ptrIdx) && paramTypes.isI32At(lenIdx) && mem != null) {
                         val ptr = params.readI32(ptrIdx)
                         val len = params.readI32(lenIdx)
                         if (ptr >= 0 && len in 0..1_048_576) {
@@ -670,8 +731,9 @@ object ChasmVerifier {
         if (expectedArgs != null) {
             if (call.args.size != expectedArgs.size) return false
             for (i in expectedArgs.indices) {
+                val expected = expectedArgs[i] ?: continue
                 val actual = call.args[i] ?: return false
-                if (actual.format() != expectedArgs[i].format()) return false
+                if (actual.format() != expected.format()) return false
             }
         }
         val expectedBytes = exp.expectedBytes
@@ -684,19 +746,61 @@ object ChasmVerifier {
         return true
     }
 
+    private fun List<ValueType>.isI32At(index: Int): Boolean {
+        val type = getOrNull(index) as? ValueType.Number ?: return false
+        return type.numberType == NumberType.I32
+    }
+
+    private fun validateMemoryWriteSpecs(
+        qualifiedName: String,
+        specs: List<MockMemoryWrite>,
+        paramTypes: List<ValueType>,
+        resultTypes: List<ValueType>,
+        signatureText: String,
+    ): List<String> {
+        val errors = mutableListOf<String>()
+        for (spec in specs) {
+            if (!paramTypes.isI32At(spec.ptrParamIndex)) {
+                errors.add(
+                    "Mock memory write for import '$qualifiedName' requires an i32 ptrParamIndex ${spec.ptrParamIndex}, " +
+                        "but import signature is '$signatureText'.",
+                )
+            }
+            val capIdx = spec.capParamIndex
+            if (capIdx != null && !paramTypes.isI32At(capIdx)) {
+                errors.add(
+                    "Mock memory write for import '$qualifiedName' requires an i32 capParamIndex $capIdx, " +
+                        "but import signature is '$signatureText'.",
+                )
+            }
+        }
+        if (resultTypes.any { it !is ValueType.Number }) {
+            errors.add(
+                "Mock memory write for import '$qualifiedName' requires numeric or void results, " +
+                    "but import signature is '$signatureText'.",
+            )
+        }
+        return errors
+    }
+
     private fun buildMemoryWriteStub(
         store: Store,
         memoryHolder: Array<Memory?>,
         specs: List<MockMemoryWrite>,
+        paramTypes: List<ValueType>,
         resultTypes: List<ValueType>,
     ): HostFunction {
         var callIndex = 0
         return HostFunction { params, results ->
             val spec = specs[callIndex.coerceAtMost(specs.lastIndex)]
             callIndex++
+            val capIdx = spec.capParamIndex
+            if (!paramTypes.isI32At(spec.ptrParamIndex) || (capIdx != null && !paramTypes.isI32At(capIdx))) {
+                return@HostFunction
+            }
             val mem = memoryHolder[0]
             val ptr = params.readI32(spec.ptrParamIndex)
-            val cap = spec.capParamIndex?.let { params.readI32(it) } ?: spec.bytes.size
+            val cap = capIdx?.let { params.readI32(it) } ?: spec.bytes.size
             val count = spec.bytes.size.coerceAtMost(cap.coerceAtLeast(0))
             val slice = if (count == spec.bytes.size) spec.bytes else spec.bytes.copyOf(count)
             val wroteOk = mem != null && writeBytes(store, mem, ptr, slice) is ChasmResult.Success

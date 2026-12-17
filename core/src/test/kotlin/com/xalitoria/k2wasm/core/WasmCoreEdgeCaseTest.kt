@@ -426,6 +426,21 @@ class WasmCoreEdgeCaseTest {
         assertTrue("maxCompressedBytes" in notes)
         assertEquals(18, WasmContract.SAFE_WASI_PREVIEW1_SIGNATURES.size)
         assertEquals(WasmContract.SAFE_WASI_PREVIEW1_FUNCTIONS, WasmContract.SAFE_WASI_PREVIEW1_SIGNATURES.keys)
+
+        // When WASI is not forbidden, relaxedForDebug also merges SAFE_WASI_PREVIEW1_SIGNATURES
+        // without overriding explicit user-pinned signatures.
+        val allowWasi = WasmContract(
+            allowedImports = mapOf("env" to setOf("ping")),
+            expectedImportSignatures = mapOf(
+                "env.ping" to "() -> i32",
+                "wasi_snapshot_preview1.sched_yield" to "() -> ()",
+            ),
+        )
+        val (relaxedWasi, wasiNotes) = allowWasi.relaxedForDebug()
+        assertTrue("safe-wasi-imports (un-DCE'd dev stdlib)" in wasiNotes)
+        assertEquals("(i32, i32) -> i32", relaxedWasi.expectedImportSignatures["wasi_snapshot_preview1.random_get"])
+        assertEquals("() -> ()", relaxedWasi.expectedImportSignatures["wasi_snapshot_preview1.sched_yield"])
+        assertEquals(19, relaxedWasi.expectedImportSignatures.size)
     }
 
     @Test
@@ -570,5 +585,135 @@ class WasmCoreEdgeCaseTest {
         assertFalse(unexpectedCall.ok)
         assertFalse(unexpectedCall.callOutcomes.single().ok)
         assertTrue(unexpectedCall.errors.single().contains("expected env.notify(*) 0 time(s), observed 1"))
+    }
+
+    @Test
+    fun `ChasmVerifier supports per-argument wildcards and rejects negative or non-i32 stub parameter indices`(): Unit {
+        assertFailsWith<IllegalArgumentException> { ExpectedHostCall("env.x", ptrParamIndex = -1, lenParamIndex = 0) }
+        assertFailsWith<IllegalArgumentException> { ExpectedHostCall("env.x", ptrParamIndex = 0, lenParamIndex = -2) }
+        assertFailsWith<IllegalArgumentException> { HostCallMemoryCapture("env.x", ptrParamIndex = -1, lenParamIndex = 0) }
+        assertFailsWith<IllegalArgumentException> { HostCallMemoryCapture("env.x", ptrParamIndex = 0, lenParamIndex = -1) }
+        assertFailsWith<IllegalArgumentException> { MockMemoryWrite("env.x", byteArrayOf(1), ptrParamIndex = -1) }
+        assertFailsWith<IllegalArgumentException> { MockMemoryWrite("env.x", byteArrayOf(1), ptrParamIndex = 0, capParamIndex = -1) }
+
+        // env.chat(entityId: i32, ptr: i32, len: i32) -> ()
+        val chatMod = module {
+            section(
+                1,
+                2,
+                0x60, 3, 0x7F, 0x7F, 0x7F, 0, // 0: (i32, i32, i32) -> ()
+                0x60, 0, 0, // 1: () -> ()
+            )
+            section(2, 1, *name("env"), *name("chat"), 0x00, 0)
+            section(3, 1, 1)
+            section(5, 1, 0x00, 1)
+            section(7, 2, *name("memory"), 0x02, 0x00, *name("say"), 0x00, 1)
+            val body = intArrayOf(
+                0x00,
+                0x41, 8, 0x41, 0xE8, 0x00, 0x3A, 0x00, 0x00, // 'h' (0x68 in sleb128)
+                0x41, 9, 0x41, 0xE9, 0x00, 0x3A, 0x00, 0x00, // 'i' (0x69 in sleb128)
+                0x41, 42, 0x41, 8, 0x41, 2, 0x10, 0x00, // env.chat(42, 8, 2)
+                0x0B,
+            )
+            section(10, 1, body.size, *body)
+        }
+        val wildcardOk = ChasmVerifier.verify(
+            wasmBytes = chatMod,
+            smokeCalls = listOf(
+                SmokeCallSpec(
+                    exportName = "say",
+                    expectedHostCalls = listOf(
+                        ExpectedHostCall(
+                            qualifiedImportName = "env.chat",
+                            expectedArgs = listOf(WasmValue.I32(42), null, null),
+                            expectedCount = 1,
+                            ptrParamIndex = 1,
+                            lenParamIndex = 2,
+                            expectedBytes = byteArrayOf(0x68, 0x69),
+                        ),
+                    ),
+                ),
+            ),
+        )
+        assertTrue(wildcardOk.ok, "errors=${wildcardOk.errors}")
+
+        val wildcardWrongEntity = ChasmVerifier.verify(
+            wasmBytes = chatMod,
+            smokeCalls = listOf(
+                SmokeCallSpec(
+                    exportName = "say",
+                    expectedHostCalls = listOf(
+                        ExpectedHostCall(
+                            qualifiedImportName = "env.chat",
+                            expectedArgs = listOf(WasmValue.I32(99), null, null),
+                            expectedCount = 1,
+                        ),
+                    ),
+                ),
+            ),
+        )
+        assertFalse(wildcardWrongEntity.ok)
+        assertTrue(wildcardWrongEntity.errors.single().contains("env.chat(99, _, _)"), "${wildcardWrongEntity.errors}")
+
+        val wildcardWrongArity = ChasmVerifier.verify(
+            wasmBytes = chatMod,
+            smokeCalls = listOf(
+                SmokeCallSpec(
+                    exportName = "say",
+                    expectedHostCalls = listOf(
+                        ExpectedHostCall(
+                            qualifiedImportName = "env.chat",
+                            expectedArgs = listOf(WasmValue.I32(42), null),
+                            expectedCount = 1,
+                        ),
+                    ),
+                ),
+            ),
+        )
+        assertFalse(wildcardWrongArity.ok)
+
+        // Mismatched WASI import signature is rejected before instantiation instead of crashing readI32.
+        val badWasi = module {
+            section(1, 1, 0x60, 1, 0x7F, 1, 0x7F) // (i32) -> i32 (wrong for clock_time_get)
+            section(2, 1, *name("wasi_snapshot_preview1"), *name("clock_time_get"), 0x00, 0)
+        }
+        val badWasiRes = ChasmVerifier.verify(badWasi)
+        assertFalse(badWasiRes.ok)
+        assertFalse(badWasiRes.instantiated)
+        assertTrue(
+            badWasiRes.errors.single().contains("wasi_snapshot_preview1.clock_time_get") &&
+                badWasiRes.errors.single().contains("(i32) -> i32") &&
+                badWasiRes.errors.single().contains("(i32, i64, i32) -> i32"),
+            "${badWasiRes.errors}",
+        )
+
+        // Non-i32 parameter index in memory capture and MockMemoryWrite is rejected before instantiation.
+        val nonI32Import = module {
+            section(1, 1, 0x60, 2, 0x7E, 0x7F, 1, 0x7F) // (i64, i32) -> i32
+            section(2, 1, *name("env"), *name("rw"), 0x00, 0)
+        }
+        val badCapture = ChasmVerifier.verify(
+            wasmBytes = nonI32Import,
+            memoryCaptures = listOf(HostCallMemoryCapture("env.rw", ptrParamIndex = 0, lenParamIndex = 1)),
+        )
+        assertFalse(badCapture.ok)
+        assertFalse(badCapture.instantiated)
+        assertTrue(badCapture.errors.single().contains("Memory capture for import 'env.rw'"), "${badCapture.errors}")
+
+        val badWritePtr = ChasmVerifier.verify(
+            wasmBytes = nonI32Import,
+            mockMemoryWrites = listOf(MockMemoryWrite("env.rw", byteArrayOf(1), ptrParamIndex = 0, capParamIndex = 1)),
+        )
+        assertFalse(badWritePtr.ok)
+        assertFalse(badWritePtr.instantiated)
+        assertTrue(badWritePtr.errors.single().contains("i32 ptrParamIndex 0"), "${badWritePtr.errors}")
+
+        val badWriteCap = ChasmVerifier.verify(
+            wasmBytes = nonI32Import,
+            mockMemoryWrites = listOf(MockMemoryWrite("env.rw", byteArrayOf(1), ptrParamIndex = 1, capParamIndex = 5)),
+        )
+        assertFalse(badWriteCap.ok)
+        assertFalse(badWriteCap.instantiated)
+        assertTrue(badWriteCap.errors.single().contains("i32 capParamIndex 5"), "${badWriteCap.errors}")
     }
 }

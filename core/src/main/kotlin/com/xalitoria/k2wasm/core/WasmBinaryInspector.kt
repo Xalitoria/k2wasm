@@ -536,6 +536,8 @@ object WasmBinaryInspector {
         is ExternalType.Tag -> "tag(${tagType.functionType.format()})"
     }
 
+    internal fun formatFunctionType(type: FunctionType): String = type.format()
+
     private fun FunctionType.format(): String {
         val paramsText = params.types.joinToString(", ") { it.format() }
         val resultsText = when (results.types.size) {

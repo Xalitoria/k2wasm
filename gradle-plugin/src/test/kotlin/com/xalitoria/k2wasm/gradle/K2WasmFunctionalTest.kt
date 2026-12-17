@@ -125,13 +125,20 @@ class K2WasmFunctionalTest {
                     ir { noAllocMode = "error" }
                     contract {
                         allowSafeWasiPreview1()
-                        allowImport("env", "emit", signature = "(i32, i32) -> i32")
+                        allowImport("env", "emit", signature = "(i32, i32, i32) -> i32")
                         requireMemoryExport = true
                         requireExport("write_be", signature = "(i32) -> i32")
                     }
                     verify {
                         smokeCall("write_be", args = listOf(0x01020304), expectedI32 = 4) {
-                            expectCallHex("env.emit", "01 02 03 04", ptrParamIndex = 0, lenParamIndex = 1, count = 1)
+                            expectCallHex(
+                                "env.emit",
+                                "01 02 03 04",
+                                ptrParamIndex = 1,
+                                lenParamIndex = 2,
+                                args = listOf(i32(42), anyArg(), anyArg()),
+                                count = 1,
+                            )
                         }
                     }
                 }
@@ -144,7 +151,7 @@ class K2WasmFunctionalTest {
                 import kotlin.wasm.WasmImport
 
                 @WasmImport("env", "emit")
-                external fun emit(ptr: Int, len: Int): Int
+                external fun emit(entityId: Int, ptr: Int, len: Int): Int
 
                 private val sharedScratch = allocateScratchBuffer(16)
 
@@ -152,7 +159,7 @@ class K2WasmFunctionalTest {
                 @WasmExport("write_be")
                 fun writeBe(value: Int): Int {
                     sharedScratch.putIntBe(0, value)
-                    emit(sharedScratch.baseAddress, 4)
+                    emit(42, sharedScratch.baseAddress, 4)
                     return 4
                 }
             """.trimIndent(),
@@ -410,6 +417,8 @@ class K2WasmFunctionalTest {
 
         val badImportSig = runner(":bad-import-sig:k2wasmVerify").buildAndFail()
         assertTrue(badImportSig.output.contains("Import 'env.ping' has signature '(i32) -> i32', expected '(i64) -> i32'"), badImportSig.output)
+        assertTrue(badImportSig.output.contains("Chasm 2.5.0: skipped (contract verification failed)"), badImportSig.output)
+        assertTrue(!badImportSig.output.contains("instantiate="), badImportSig.output)
 
         val badOutbound = runner(":bad-outbound:k2wasmVerify").buildAndFail()
         assertTrue(badOutbound.output.contains("expected env.ping(99) 1 time(s), observed 0"), badOutbound.output)

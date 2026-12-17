@@ -187,7 +187,9 @@ abstract class K2WasmVerifyTask : DefaultTask() {
             summary.appendLine("  [debug] relaxed checks: ${relaxedInDebug.joinToString()} (set contract.strictInDebug = true to enforce)")
         }
 
-        if (runChasm.get()) {
+        if (runChasm.get() && allErrors.isNotEmpty()) {
+            summary.appendLine("  Chasm 2.5.0: skipped (contract verification failed)")
+        } else if (runChasm.get()) {
             val fuelBudgets = if (enforceFuelBudgets.get() && (!isDebug || strictInDebug.get())) {
                 capabilityAudit?.fuelBudgetsByExport.orEmpty()
             } else {
@@ -244,14 +246,20 @@ abstract class K2WasmVerifyTask : DefaultTask() {
             }
             for (call in chasmResult.callOutcomes) {
                 val line = if (call.trappedAsExpected) {
+                    val status = if (call.ok) {
+                        "trapped as expected (${call.trapReason ?: "trap"})"
+                    } else {
+                        "FAILED (trapped as expected: ${call.trapReason ?: "trap"})"
+                    }
                     String.format(
                         Locale.US,
-                        "  %s(%s): trapped as expected (%s), fuel=%d, time=%.1f us",
+                        "  %s(%s): %s, fuel=%d, time=%.1f us%s",
                         call.exportName,
                         call.argsDisplay,
-                        call.trapReason ?: "trap",
+                        status,
                         call.fuelConsumed,
                         call.durationMicros,
+                        call.error?.let { ", error=$it" } ?: "",
                     )
                 } else {
                     String.format(

@@ -22,6 +22,7 @@ val wrapperScript = layout.projectDirectory.file(if (isWindows) "gradlew.bat" el
 val checkSamples = tasks.register<Exec>("checkSamples") {
     group = "verification"
     description = "Builds, verifies (Chasm 2.5.0), reports, and packs all composite samples."
+    mustRunAfter(subprojects.map { it.tasks.named("check") })
     commandLine(
         wrapperScript,
         "-p",

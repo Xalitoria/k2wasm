@@ -288,7 +288,6 @@ abstract class ContractExtension @Inject constructor(objects: ObjectFactory) {
 
     /** Restricts imports from [moduleName] to [signaturesByName] keys and pins each import's exact formatted signature. */
     fun allowImports(moduleName: String, signaturesByName: Map<String, String>) {
-        if (signaturesByName.isEmpty()) return
         allowImports(moduleName, *signaturesByName.keys.toTypedArray())
         for ((entityName, signature) in signaturesByName) {
             expectImportSignature(moduleName, entityName, signature)
@@ -333,10 +332,12 @@ class SmokeCallExpectationsBuilder {
     fun i64(value: Long): WasmValue = WasmValue.I64(value)
     fun f32(value: Float): WasmValue = WasmValue.F32(value)
     fun f64(value: Double): WasmValue = WasmValue.F64(value)
+    /** Wildcard placeholder matching any argument value at that position in [expectCall] / [expectNoCall]. */
+    fun anyArg(): WasmValue? = null
 
     fun expectCall(
         qualifiedImportName: String,
-        args: List<WasmValue>? = null,
+        args: List<WasmValue?>? = null,
         count: Int? = null,
         ptrParamIndex: Int? = null,
         lenParamIndex: Int? = null,
@@ -359,7 +360,7 @@ class SmokeCallExpectationsBuilder {
         hex: String,
         ptrParamIndex: Int = 0,
         lenParamIndex: Int = 1,
-        args: List<WasmValue>? = null,
+        args: List<WasmValue?>? = null,
         count: Int? = null,
     ) {
         expectCall(
@@ -372,7 +373,7 @@ class SmokeCallExpectationsBuilder {
         )
     }
 
-    fun expectNoCall(qualifiedImportName: String, args: List<WasmValue>? = null) {
+    fun expectNoCall(qualifiedImportName: String, args: List<WasmValue?>? = null) {
         expectations.add(
             ExpectedHostCall(
                 qualifiedImportName = qualifiedImportName,
@@ -411,6 +412,8 @@ abstract class VerifyExtension @Inject constructor(objects: ObjectFactory) {
     fun i64(value: Long): WasmValue = WasmValue.I64(value)
     fun f32(value: Float): WasmValue = WasmValue.F32(value)
     fun f64(value: Double): WasmValue = WasmValue.F64(value)
+    /** Wildcard placeholder matching any argument value at that position in [expectCall] / [expectNoCall]. */
+    fun anyArg(): WasmValue? = null
 
     fun mockI32(qualifiedImportName: String, returnValue: Int) {
         mockI32Returns.put(qualifiedImportName, returnValue)
@@ -446,10 +449,14 @@ abstract class VerifyExtension @Inject constructor(objects: ObjectFactory) {
         mockBytes(qualifiedImportName, parseHexBytes(qualifiedImportName, hex), ptrParamIndex, capParamIndex, returnI32)
     }
 
-    /** Asserts that a matching outbound host call occurred across the entire verification run. */
+    /**
+     * Asserts that a matching outbound host call occurred across the entire verification run.
+     * Pass `null` (or [anyArg]) inside [args] to wildcard a single argument position, or leave
+     * [args] `null` to match any argument list.
+     */
     fun expectCall(
         qualifiedImportName: String,
-        args: List<WasmValue>? = null,
+        args: List<WasmValue?>? = null,
         count: Int? = null,
         ptrParamIndex: Int? = null,
         lenParamIndex: Int? = null,
@@ -473,14 +480,14 @@ abstract class VerifyExtension @Inject constructor(objects: ObjectFactory) {
         hex: String,
         ptrParamIndex: Int = 0,
         lenParamIndex: Int = 1,
-        args: List<WasmValue>? = null,
+        args: List<WasmValue?>? = null,
         count: Int? = null,
     ) {
         expectCall(qualifiedImportName, args, count, ptrParamIndex, lenParamIndex, parseHexBytes(qualifiedImportName, hex))
     }
 
     /** Asserts that no matching outbound host call occurred across the entire verification run. */
-    fun expectNoCall(qualifiedImportName: String, args: List<WasmValue>? = null) {
+    fun expectNoCall(qualifiedImportName: String, args: List<WasmValue?>? = null) {
         expectedHostCalls.add(ExpectedHostCall(qualifiedImportName, expectedArgs = args, expectedCount = 0))
     }
 

@@ -33,7 +33,8 @@ public actual fun allocateScratchBuffer(capacityBytes: Int): ScratchBuffer {
 
 /**
  * WebAssembly (`wasmWasi`) linear-memory implementation of [ScratchBuffer] backed by Kotlin's
- * public [withScopedMemoryAllocator].
+ * public [withScopedMemoryAllocator] (for scoped [withScratchBuffer] calls) or
+ * [componentModelRealloc] (for persistent [allocateScratchBuffer] reservations).
  */
 @OptIn(UnsafeWasmMemoryApi::class)
 public actual class ScratchBuffer @PublishedApi internal constructor(

@@ -33,7 +33,11 @@ public expect inline fun <R> withScratchBuffer(
  *
  * Note: because Kotlin/Wasm 2.5.0 emits `(memory 0)` and its internal `FreeListAllocator` manages
  * linear memory starting at address `8`, this function still uses Kotlin's allocator for the
- * one-time reservation rather than silently bypassing it.
+ * one-time reservation rather than silently bypassing it. Kotlin/Wasm initializes top-level `val`
+ * properties lazily on the first export call into that file (not inside `_initialize()`), so if a
+ * hot export lives in its own file (or an init export like `on_enable()` isn't invoked first), the
+ * very first call pays the one-time `FreeListAllocator` setup cost (typically ~100 fuel) — leave
+ * enough fuel headroom on `on_enable()` or that first call.
  *
  * On `jvm` and Kotlin/Native targets, this allocates a `ByteArray`-backed [ScratchBuffer].
  */

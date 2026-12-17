@@ -73,7 +73,13 @@ data class WasmContract(
             val existing = updated.allowedImports["wasi_snapshot_preview1"].orEmpty()
             val merged = existing + SAFE_WASI_PREVIEW1_FUNCTIONS
             if (merged.size > existing.size && "wasi_snapshot_preview1" !in updated.allowedImportModules) {
-                updated = updated.copy(allowedImports = updated.allowedImports + ("wasi_snapshot_preview1" to merged))
+                val safeWasiSignatures = SAFE_WASI_PREVIEW1_SIGNATURES.mapKeys { (name, _) ->
+                    "wasi_snapshot_preview1.$name"
+                }
+                updated = updated.copy(
+                    allowedImports = updated.allowedImports + ("wasi_snapshot_preview1" to merged),
+                    expectedImportSignatures = safeWasiSignatures + updated.expectedImportSignatures,
+                )
                 relaxed.add("safe-wasi-imports (un-DCE'd dev stdlib)")
             }
         }
