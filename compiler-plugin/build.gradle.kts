@@ -14,6 +14,7 @@ dependencies {
     compileOnly(libs.kotlin.compiler.embeddable)
     testImplementation(libs.kotlin.test)
     testImplementation(libs.kotlin.compiler.embeddable)
+    testImplementation(project(":k2wasm-runtime"))
 }
 
 tasks.test {

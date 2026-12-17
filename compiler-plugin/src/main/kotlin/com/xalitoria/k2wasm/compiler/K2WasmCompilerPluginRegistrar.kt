@@ -12,12 +12,13 @@ import org.jetbrains.kotlin.config.CompilerConfiguration
 import org.jetbrains.kotlin.config.MessageCollectorAccess
 import org.jetbrains.kotlin.config.messageCollector
 import org.jetbrains.kotlin.ir.declarations.IrModuleFragment
+import java.io.File
 
 internal fun interface K2WasmDiagnosticSink {
     fun report(severity: CompilerMessageSeverity, message: String, location: CompilerMessageSourceLocation?)
 }
 
-class K2WasmCompilerPluginRegistrar : CompilerPluginRegistrar() {
+public class K2WasmCompilerPluginRegistrar : CompilerPluginRegistrar() {
     override val pluginId: String = K2WasmConfigurationKeys.PLUGIN_ID
 
     override val supportsK2: Boolean = true
@@ -40,9 +41,22 @@ private class K2WasmIrGenerationExtension(
     override fun generate(moduleFragment: IrModuleFragment, pluginContext: IrPluginContext) {
         val transformer = K2WasmIrTransformer(config, pluginContext, diagnosticSink)
         moduleFragment.transform(transformer, null)
-        config.metadataOutputPath?.let { path ->
+        val outputPath = config.metadataOutputPath ?: return
+        val fragmentsDirPath = config.metadataFragmentsDirPath
+        if (fragmentsDirPath != null) {
+            val duplicates = K2WasmMetadataWriter.mergeAndWrite(
+                outputPath = outputPath,
+                fragmentsDir = File(fragmentsDirPath),
+                visitedSourceFiles = transformer.visitedSourceFiles,
+                exports = transformer.collectedExports,
+                imports = transformer.collectedImports,
+            )
+            for (err in duplicates) {
+                diagnosticSink.report(CompilerMessageSeverity.ERROR, err, null)
+            }
+        } else {
             K2WasmMetadataWriter.writeToFile(
-                path = path,
+                path = outputPath,
                 exports = transformer.collectedExports,
                 imports = transformer.collectedImports,
             )
