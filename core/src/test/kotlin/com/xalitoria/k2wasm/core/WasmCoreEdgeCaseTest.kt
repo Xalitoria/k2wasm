@@ -716,4 +716,122 @@ class WasmCoreEdgeCaseTest {
         assertFalse(badWriteCap.instantiated)
         assertTrue(badWriteCap.errors.single().contains("i32 capParamIndex 5"), "${badWriteCap.errors}")
     }
+
+    @Test
+    fun `WASMTIME disables stack-switching by default and supports per-proposal overrides and wildcard custom sections`(): Unit {
+        assertEquals(WasmRuntimeTarget.WASMTIME, WasmRuntimeTarget.parse("wasmtime-50"))
+        assertFalse(WasmRuntimeTarget.WASMTIME.supportsStackSwitching)
+
+        val defaultWt = ResolvedOptimizationSettings(OptimizationProfile.BALANCED, WasmRuntimeTarget.WASMTIME)
+        assertFalse(defaultWt.enableStackSwitching)
+        assertTrue(defaultWt.enableSimd)
+        assertTrue("-Xwasm-use-stack-switching-proposal=false" in BinaryenPipeline.kotlinLinkCompilerArgs(defaultWt))
+        assertFalse("--enable-stack-switching" in BinaryenPipeline.wasmOptArgs(defaultWt))
+        assertTrue("--enable-simd" in BinaryenPipeline.wasmOptArgs(defaultWt))
+        assertTrue("stack-switching" in defaultWt.forbiddenFeatureNames())
+        assertFalse("simd" in defaultWt.forbiddenFeatureNames())
+
+        val overridden = ResolvedOptimizationSettings(
+            profile = OptimizationProfile.TINY,
+            runtimeTarget = WasmRuntimeTarget.WASMTIME,
+            enableStackSwitching = true,
+            enableSimd = false,
+            preserveCustomSections = setOf("component-type:*", "producers"),
+        )
+        assertFalse("-Xwasm-use-stack-switching-proposal=false" in BinaryenPipeline.kotlinLinkCompilerArgs(overridden))
+        assertTrue("--enable-stack-switching" in BinaryenPipeline.wasmOptArgs(overridden))
+        assertFalse("--enable-simd" in BinaryenPipeline.wasmOptArgs(overridden))
+        assertTrue("--strip-debug" in BinaryenPipeline.wasmOptArgs(overridden))
+        assertFalse("--strip-producers" in BinaryenPipeline.wasmOptArgs(overridden))
+        assertFalse("stack-switching" in overridden.forbiddenFeatureNames())
+        assertTrue("simd" in overridden.forbiddenFeatureNames())
+        assertTrue("relaxed-simd" in overridden.forbiddenFeatureNames())
+
+        // Trailing-* prefix preservation in WasmStripper and WasmContract.
+        val withComponentType = module {
+            custom("component-type:demo:addon@0.1.0", 1, 2)
+            custom("component-type:extra", 3)
+            custom("producers", 4)
+            custom("drop_me", 5)
+        }
+        val stripped = WasmStripper.stripCustomSections(withComponentType, preserveNames = setOf("component-type:*"))
+        val stats = WasmBinaryInspector.inspect(stripped)
+        assertEquals(
+            listOf("custom:component-type:demo:addon@0.1.0", "custom:component-type:extra"),
+            stats.customSections.map { it.name },
+        )
+        val allowPrefix = WasmContract(forbidCustomSections = true, allowedCustomSections = setOf("component-type:*"))
+        assertEquals(emptyList(), allowPrefix.evaluate(stats))
+        val rejectOther = WasmContract(forbidCustomSections = true, allowedCustomSections = setOf("other:*"))
+        assertEquals(2, rejectOther.evaluate(stats).size)
+    }
+
+    @Test
+    fun `WasmBinaryInspector detects and inspects Component Model binaries and ComponentPipeline builds wasm-tools args`(): Unit {
+        val core = module {
+            section(1, 1, 0x60, 0, 0)
+            section(2, 1, *name("wasi_snapshot_preview1"), *name("random_get"), 0x00, 0)
+            section(3, 1, 0)
+            section(8, 0)
+            section(10, 1, 2, 0x00, 0x0B)
+        }
+        assertEquals(WasmBinaryFormat.CORE_MODULE, WasmBinaryInspector.detectFormat(core))
+
+        val component = ByteArrayOutputStream().apply {
+            // \0asm, version=0x0d (13), layer=0x01
+            write(byteArrayOf(0x00, 0x61, 0x73, 0x6D, 0x0D, 0x00, 0x01, 0x00))
+            // section 1: core:module (payload: 8-byte bare header)
+            write(1); write(8); write(byteArrayOf(0x00, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00))
+            // section 2: core:instance (dummy 1-byte payload)
+            write(2); write(1); write(0)
+            // section 0: custom:producers
+            val nm = "producers".encodeToByteArray()
+            write(0); write(1 + nm.size + 1); write(nm.size); write(nm); write(0)
+        }.toByteArray()
+
+        assertEquals(WasmBinaryFormat.COMPONENT, WasmBinaryInspector.detectFormat(component))
+        val coreErr = assertFailsWith<IllegalArgumentException> { WasmBinaryInspector.inspect(component) }
+        assertTrue(coreErr.message.orEmpty().contains("WebAssembly Component"), coreErr.message)
+        assertFailsWith<IllegalArgumentException> { WasmBinaryInspector.inspectComponent(core) }
+
+        val compStats = WasmBinaryInspector.inspectComponent(component)
+        assertEquals(WasmBinaryInspector.COMPONENT_VERSION, compStats.version)
+        assertEquals(WasmBinaryInspector.COMPONENT_LAYER, compStats.layer)
+        assertEquals(component.size, compStats.rawBytes)
+        assertEquals(1, compStats.coreModuleCount)
+        assertEquals(1, compStats.coreInstanceCount)
+        assertEquals(0, compStats.componentCount)
+        assertEquals(listOf("core:module", "core:instance", "custom:producers"), compStats.sections.map { it.name })
+
+        assertEquals(
+            listOf("component", "embed", "--world", "addon", "--encoding", "utf16", "--features=a,b", "--extra", "wit", "in.wasm", "-o", "out.wasm"),
+            ComponentPipeline.embedArgs("wit", "in.wasm", "out.wasm", world = "addon", encoding = "UTF16", witFeatures = listOf("a", "b"), extraArgs = listOf("--extra")),
+        )
+        assertFailsWith<IllegalArgumentException> { ComponentPipeline.embedArgs("wit", "in.wasm", "out.wasm", encoding = "latin1") }
+        assertEquals(
+            listOf("component", "new", "--adapt", "wasi_snapshot_preview1=p1.wasm", "--adapt", "bare.wasm", "in.wasm", "-o", "out.wasm"),
+            ComponentPipeline.newArgs("in.wasm", "out.wasm", adapters = listOf("wasi_snapshot_preview1" to "p1.wasm", null to "bare.wasm")),
+        )
+        val tinySettings = ResolvedOptimizationSettings(OptimizationProfile.TINY, WasmRuntimeTarget.WASMTIME)
+        assertEquals(listOf("component-model", "gc", "tail-call", "simd"), ComponentPipeline.defaultValidateFeatures(tinySettings))
+        val balancedSettings = ResolvedOptimizationSettings(OptimizationProfile.BALANCED, WasmRuntimeTarget.CHASM)
+        assertEquals(listOf("component-model", "gc", "exceptions", "tail-call"), ComponentPipeline.defaultValidateFeatures(balancedSettings))
+        assertEquals(listOf("validate", "--features=component-model,gc", "c.wasm"), ComponentPipeline.validateArgs("c.wasm", listOf("component-model", "gc")))
+
+        val hints = ComponentPipeline.failureHints(WasmBinaryInspector.inspect(core), hasWitInput = false, adapterModuleNames = emptyList())
+        assertEquals(4, hints.size, "hints=$hints")
+
+        // SizeReport suppresses the cabi_realloc hint when componentMode = true.
+        val withRealloc = module {
+            section(1, 1, 0x60, 0, 0)
+            section(3, 1, 0)
+            section(7, 1, *name("cabi_realloc"), 0x00, 0)
+            section(10, 1, 2, 0x00, 0x0B)
+        }
+        val reallocStats = WasmBinaryInspector.inspect(withRealloc)
+        assertTrue(SizeReport.analyzeHints(reallocStats, "tiny", componentMode = false).any { it.contains("cabi_realloc") })
+        assertFalse(SizeReport.analyzeHints(reallocStats, "tiny", componentMode = true).any { it.contains("cabi_realloc") })
+
+        assertNull(ComponentPipeline.findExecutable("definitely-not-a-real-wasm-tools-binary-xyz"))
+    }
 }

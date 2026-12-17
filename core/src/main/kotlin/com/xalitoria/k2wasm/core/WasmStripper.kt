@@ -15,6 +15,15 @@ import java.io.ByteArrayOutputStream
  *   and invoke `_initialize()` explicitly after instantiation.
  */
 object WasmStripper {
+    /** Matches exact custom-section names or trailing-`*` prefixes (such as `"component-type:*"`). */
+    internal fun matchesCustomSectionPattern(sectionName: String, patterns: Set<String>): Boolean {
+        for (pattern in patterns) {
+            if (pattern == sectionName) return true
+            if (pattern.endsWith('*') && sectionName.startsWith(pattern.dropLast(1))) return true
+        }
+        return false
+    }
+
     fun stripCustomSections(
         wasmBytes: ByteArray,
         preserveNames: Set<String> = emptySet(),
@@ -32,7 +41,7 @@ object WasmStripper {
             val payloadEnd = payloadStart + payloadSize
             if (sectionId == 0) {
                 val customName = reader.readUtf8Name(payloadEnd)
-                if (customName in preserveNames) {
+                if (matchesCustomSectionPattern(customName, preserveNames)) {
                     output.write(wasmBytes, sectionStart, payloadEnd - sectionStart)
                 }
             } else {

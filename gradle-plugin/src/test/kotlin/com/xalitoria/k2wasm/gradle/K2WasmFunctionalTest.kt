@@ -43,6 +43,7 @@ class K2WasmFunctionalTest {
             include(
                 ":ok-reactor",
                 ":ok-outbound",
+                ":ok-component",
                 ":bad-noalloc",
                 ":bad-noalloc-scratch",
                 ":bad-forbid-api",
@@ -164,6 +165,71 @@ class K2WasmFunctionalTest {
                 }
             """.trimIndent(),
         )
+
+        // 1c. Component Model build using wasmComponent() preset + fake wasm-tools script.
+        val fakeWasmTools = File(workspaceDir, "fake-wasm-tools.sh").apply {
+            writeText(
+                """
+                #!/usr/bin/env bash
+                set -euo pipefail
+                out=""
+                prev=""
+                for arg in "${'$'}@"; do
+                  if [ "${'$'}prev" = "-o" ]; then out="${'$'}arg"; fi
+                  prev="${'$'}arg"
+                done
+                if [ "${'$'}1" = "component" ] && [ "${'$'}2" = "embed" ]; then
+                  cp "${'$'}{@: -3:1}" "${'$'}out"
+                elif [ "${'$'}1" = "component" ] && [ "${'$'}2" = "new" ]; then
+                  printf '\x00asm\x0d\x00\x01\x00\x01\x08\x00asm\x01\x00\x00\x00' > "${'$'}out"
+                fi
+                """.trimIndent() + "\n",
+            )
+            setExecutable(true)
+        }
+        val fakeExeEscaped = fakeWasmTools.absolutePath.replace("\\", "\\\\")
+        writeModule(
+            name = "ok-component",
+            buildKts = """
+                plugins { id("com.xalitoria.k2wasm") }
+                version = "0.2.0"
+                k2wasm {
+                    profile("tiny")
+                    runtimeTarget("wasmtime")
+                    wasmComponent()
+                    contract {
+                        allowSafeWasiPreview1()
+                        requireExport("cabi_realloc")
+                        requireExport("ping", signature = "() -> i32")
+                    }
+                    verify {
+                        smokeCall("ping", expectedI32 = 7)
+                    }
+                    component {
+                        wasmToolsExecutable = "$fakeExeEscaped"
+                        wit("wit/addon.wit")
+                        world = "addon"
+                        encoding = "utf8"
+                    }
+                    bundle {
+                        enabled = true
+                        entryName = "addon.wasm"
+                        outputFile = layout.buildDirectory.file("dist/ok.addon")
+                    }
+                }
+            """.trimIndent(),
+            sourceKt = """
+                package ok
+                import kotlin.wasm.WasmExport
+
+                @WasmExport("ping")
+                fun ping(): Int = 7
+            """.trimIndent(),
+        )
+        File(workspaceDir, "ok-component/wit/addon.wit").apply {
+            parentFile.mkdirs()
+            writeText("package demo:addon@0.1.0;\nworld addon {}\n")
+        }
 
         // 2. Negative: @WasmNoAlloc catches non-value-class allocation in error mode.
         writeModule(
@@ -379,9 +445,22 @@ class K2WasmFunctionalTest {
             ":ok-reactor:k2wasmSaveBaseline",
             ":ok-reactor:k2wasmDiff",
             ":ok-outbound:k2wasmVerify",
+            ":ok-component:k2wasmBuild",
         ).build()
         assertEquals(TaskOutcome.SUCCESS, result.task(":ok-reactor:k2wasmVerify")?.outcome)
         assertEquals(TaskOutcome.SUCCESS, result.task(":ok-outbound:k2wasmVerify")?.outcome)
+        assertEquals(TaskOutcome.SUCCESS, result.task(":ok-component:k2wasmComponentize")?.outcome)
+        assertEquals(TaskOutcome.SUCCESS, result.task(":ok-component:k2wasmPack")?.outcome)
+        val compReport = File(workspaceDir, "ok-component/build/k2wasm/ok-component-report.txt").readText()
+        assertTrue(!compReport.contains("leave dropComponentModelExports = true"), compReport)
+        val addonZip = File(workspaceDir, "ok-component/build/dist/ok.addon")
+        assertTrue(addonZip.isFile)
+        ZipFile(addonZip).use { archive ->
+            val packedBytes = archive.getInputStream(archive.getEntry("addon.wasm")).readBytes()
+            // Verify k2wasmPack packed the component binary (\0asm\x0d\x00\x01\x00), not the core module.
+            assertEquals(0x0D.toByte(), packedBytes[4])
+            assertEquals(0x01.toByte(), packedBytes[6])
+        }
         assertTrue(result.output.contains("Features:  mvp"), "Expected pure MVP features:\n${result.output}")
         assertTrue(result.output.contains("Capabilities (used): rng-seed"), "Expected capability summary:\n${result.output}")
         assertTrue(result.output.contains("k2wasm diff: ok-reactor"), "Expected diff output:\n${result.output}")

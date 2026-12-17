@@ -35,6 +35,9 @@ abstract class K2WasmReportTask : DefaultTask() {
     @get:Input
     abstract val runtimeTargetName: Property<String>
 
+    @get:Input
+    abstract val componentMode: Property<Boolean>
+
     @get:InputDirectory
     @get:PathSensitive(PathSensitivity.RELATIVE)
     abstract val rawWasmDirectory: DirectoryProperty
@@ -75,7 +78,7 @@ abstract class K2WasmReportTask : DefaultTask() {
         val finalStats = WasmBinaryInspector.inspect(finalWasmFile.get().asFile.readBytes(), symbolMap = symbolMap)
         val sourceMetadata = sourceMetadataFile.orNull?.asFile?.let(AbiMetadata::parseSourceFile)
         val capabilityAudit = sourceMetadata?.let { AbiMetadata.audit(it, finalStats) }
-        val hints = SizeReport.analyzeHints(finalStats, profileName.get(), capabilityAudit)
+        val hints = SizeReport.analyzeHints(finalStats, profileName.get(), capabilityAudit, componentMode = componentMode.get())
         val topIr = irSizesDumpFile.orNull?.asFile?.takeIf { it.isFile }
             ?.let { SizeReport.parseIrDeclarationSizes(it, limit = 15) }
             ?: emptyList()

@@ -17,6 +17,7 @@ import org.gradle.api.model.ObjectFactory
 import org.gradle.api.provider.ListProperty
 import org.gradle.api.provider.MapProperty
 import org.gradle.api.provider.Property
+import org.gradle.api.provider.ProviderFactory
 import org.gradle.api.provider.SetProperty
 import org.gradle.api.tasks.Nested
 import java.io.File
@@ -133,6 +134,10 @@ abstract class K2WasmExtension @Inject constructor(
     val disableDebugInfo: Property<Boolean> = objects.property(Boolean::class.java)
     val disableKClassFqn: Property<Boolean> = objects.property(Boolean::class.java)
     val enableTailCalls: Property<Boolean> = objects.property(Boolean::class.java)
+    /** Overrides whether WebAssembly stack-switching is enabled (defaults to [WasmRuntimeTarget.supportsStackSwitching]). */
+    val enableStackSwitching: Property<Boolean> = objects.property(Boolean::class.java)
+    /** Overrides whether WebAssembly SIMD is enabled (defaults to [WasmRuntimeTarget.supportsSimd]). */
+    val enableSimd: Property<Boolean> = objects.property(Boolean::class.java)
     val enableAdvancedOptimizations: Property<Boolean> = objects.property(Boolean::class.java)
     val stripCustomSections: Property<Boolean> = objects.property(Boolean::class.java)
     /**
@@ -158,7 +163,7 @@ abstract class K2WasmExtension @Inject constructor(
     val ignoreImplicitTraps: Property<Boolean> = objects.property(Boolean::class.java)
     val trapsNeverHappen: Property<Boolean> = objects.property(Boolean::class.java)
 
-    /** Custom section names to keep even when [stripCustomSections] is enabled. */
+    /** Custom section names (or trailing-`*` prefixes such as `"component-type:*"`) to keep even when [stripCustomSections] is enabled. */
     val preserveCustomSections: SetProperty<String> = objects.setProperty(String::class.java).convention(emptySet())
 
     /** Extra raw flags appended to `wasm-opt`. */
@@ -175,6 +180,9 @@ abstract class K2WasmExtension @Inject constructor(
 
     @get:Nested
     val bundle: BundleExtension = objects.newInstance(BundleExtension::class.java, project.layout)
+
+    @get:Nested
+    val component: ComponentExtension = objects.newInstance(ComponentExtension::class.java, project.layout, project.providers)
 
     /** Sets [profile] by name without requiring an enum import (e.g. `"debug"`, `"balanced"`, `"fast"`, `"tiny"`, `"ultra-tiny"`). */
     fun profile(name: String) {
@@ -210,10 +218,32 @@ abstract class K2WasmExtension @Inject constructor(
         contract.requireReactorInitialize.set(requireInitialize)
     }
 
+    /**
+     * Convenience preset for WebAssembly Component Model (WIT / WASI Preview 2) hosts: configures
+     * [strictReactor], keeps `cabi_realloc` ([dropComponentModelExports] = `false`), optionally
+     * preserves/allows `component-type:*` custom sections, and enables `component { ... }`.
+     *
+     * Note: use `profile("balanced")` or `"fast"` to keep Kotlin exception handling intact, or
+     * `"tiny"` / `"ultra-tiny"` to turn Kotlin `throw` into traps (avoiding Wasm EH tags).
+     */
+    fun wasmComponent(
+        requireInitialize: Boolean = true,
+        preserveComponentTypeSections: Boolean = true,
+    ) {
+        strictReactor(requireInitialize = requireInitialize)
+        dropComponentModelExports.set(false)
+        if (preserveComponentTypeSections) {
+            preserveCustomSections.add("component-type:*")
+            contract.allowedCustomSections.add("component-type:*")
+        }
+        component.enabled.set(true)
+    }
+
     fun ir(action: Action<IrOptionsExtension>) = action.execute(ir)
     fun contract(action: Action<ContractExtension>) = action.execute(contract)
     fun verify(action: Action<VerifyExtension>) = action.execute(verify)
     fun bundle(action: Action<BundleExtension>) = action.execute(bundle)
+    fun component(action: Action<ComponentExtension>) = action.execute(component)
 }
 
 abstract class IrOptionsExtension @Inject constructor(objects: ObjectFactory) {
@@ -562,5 +592,102 @@ abstract class BundleExtension @Inject constructor(objects: ObjectFactory, priva
     /** Rejects any bundled file whose archive path starts with one of [prefixes] (e.g. `"assets/minecraft/"`). */
     fun forbidPathPrefix(vararg prefixes: String) {
         forbiddenArchivePrefixes.addAll(prefixes.toList())
+    }
+}
+
+data class ComponentAdapterEntry(
+    val moduleName: String?,
+    val adapterPath: String,
+) : Serializable
+
+/** Configures optional post-optimization WebAssembly Component Model wrapping via `wasm-tools`. */
+abstract class ComponentExtension @Inject constructor(
+    objects: ObjectFactory,
+    private val layout: ProjectLayout,
+    providers: ProviderFactory,
+) {
+    /** Enables the `k2wasmComponentize` task (default `false`). */
+    val enabled: Property<Boolean> = objects.property(Boolean::class.java).convention(false)
+
+    /** Path or `PATH` command name for `wasm-tools` (overridable via `-Pk2wasm.wasmTools=...`). */
+    val wasmToolsExecutable: Property<String> = objects.property(String::class.java)
+        .convention(providers.gradleProperty("k2wasm.wasmTools").orElse("wasm-tools"))
+
+    /** Directory containing WIT definitions (mutually exclusive with [witFile]). */
+    val witDirectory: DirectoryProperty = objects.directoryProperty()
+
+    /** Single `.wit` file to embed (mutually exclusive with [witDirectory]). */
+    val witFile: RegularFileProperty = objects.fileProperty()
+
+    /** Optional WIT world name passed to `wasm-tools component embed --world`. */
+    val world: Property<String> = objects.property(String::class.java)
+
+    /** Optional Canonical ABI string encoding (`"utf8"`, `"utf16"`, or `"compact-utf16"`). */
+    val encoding: Property<String> = objects.property(String::class.java)
+
+    /** Optional unstable WIT feature names passed to `wasm-tools component embed --features`. */
+    val witFeatures: ListProperty<String> = objects.listProperty(String::class.java).convention(emptyList())
+
+    /** Extra raw arguments passed to `wasm-tools component embed`. */
+    val extraEmbedArgs: ListProperty<String> = objects.listProperty(String::class.java).convention(emptyList())
+
+    /** Extra raw arguments passed to `wasm-tools component new`. */
+    val extraNewArgs: ListProperty<String> = objects.listProperty(String::class.java).convention(emptyList())
+
+    internal val adapters: ListProperty<ComponentAdapterEntry> =
+        objects.listProperty(ComponentAdapterEntry::class.java).convention(emptyList())
+
+    /** Runs `wasm-tools validate` on the emitted component (default `true`). */
+    val validate: Property<Boolean> = objects.property(Boolean::class.java).convention(true)
+
+    /** Explicit feature names for `wasm-tools validate --features` (empty = derived from resolved target/profile). */
+    val validateFeatures: ListProperty<String> = objects.listProperty(String::class.java).convention(emptyList())
+
+    /** Output file for the componentized `.wasm` (defaults to `<outputDirectory>/<moduleName>.component.wasm`). */
+    val outputFile: RegularFileProperty = objects.fileProperty()
+
+    /** Writes `<outputFile>.sha256` alongside the component (default `true`). */
+    val emitSha256: Property<Boolean> = objects.property(Boolean::class.java).convention(true)
+
+    /** When `true` (default) and [enabled] is `true`, `k2wasmPack` bundles the component `.wasm` instead of the core module. */
+    val packComponent: Property<Boolean> = objects.property(Boolean::class.java).convention(true)
+
+    /** When `true` (default) and [enabled] is `true`, hooks `k2wasmComponentize` into Gradle's `check` lifecycle task. */
+    val wireIntoCheck: Property<Boolean> = objects.property(Boolean::class.java).convention(true)
+
+    /** Sets either [witDirectory] or [witFile] depending on whether [path] is a directory or `.wit` file. */
+    fun wit(path: File) {
+        if (path.isDirectory || (!path.exists() && path.extension != "wit")) {
+            witFile.unset()
+            witDirectory.set(path)
+        } else {
+            witDirectory.unset()
+            witFile.set(path)
+        }
+    }
+
+    /** Convenience overload resolving a WIT file or directory relative to the project directory. */
+    fun wit(relativePath: String) {
+        wit(layout.projectDirectory.file(relativePath).asFile)
+    }
+
+    /** Adds a core-module adapter passed as `--adapt <moduleName>=<file>` to `wasm-tools component new`. */
+    fun adapt(moduleName: String, file: File) {
+        adapters.add(ComponentAdapterEntry(moduleName.trim().takeIf { it.isNotEmpty() }, file.absolutePath))
+    }
+
+    /** Convenience overload resolving [relativePath] relative to the project directory. */
+    fun adapt(moduleName: String, relativePath: String) {
+        adapt(moduleName, layout.projectDirectory.file(relativePath).asFile)
+    }
+
+    /** Adds an adapter passed as `--adapt <file>` to `wasm-tools component new`. */
+    fun adapt(file: File) {
+        adapters.add(ComponentAdapterEntry(null, file.absolutePath))
+    }
+
+    /** Convenience overload resolving [relativePath] relative to the project directory. */
+    fun adapt(relativePath: String) {
+        adapt(layout.projectDirectory.file(relativePath).asFile)
     }
 }

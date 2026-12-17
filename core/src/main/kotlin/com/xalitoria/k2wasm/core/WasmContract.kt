@@ -28,7 +28,7 @@ data class WasmContract(
     val requireReactorInitialize: Boolean = false,
     /** When true, fails if the module contains a WebAssembly `start` section (disallowed by many reactor hosts). */
     val forbidStartSection: Boolean = false,
-    /** When true, fails if the module contains any `custom:*` section not in [allowedCustomSections]. */
+    /** When true, fails if the module contains any `custom:*` section not matching [allowedCustomSections] (supports trailing `*` prefixes). */
     val forbidCustomSections: Boolean = false,
     val allowedCustomSections: Set<String> = emptySet(),
     /** Forbidden WebAssembly proposal names (for example, `stack-switching`, `simd`, `memory64`, `threads`). */
@@ -153,7 +153,7 @@ data class WasmContract(
         if (forbidCustomSections) {
             for (custom in stats.customSections) {
                 val bareName = custom.name.removePrefix("custom:")
-                if (bareName !in allowedCustomSections) {
+                if (!WasmStripper.matchesCustomSectionPattern(bareName, allowedCustomSections)) {
                     violations.add("Forbidden custom section '$bareName' (${custom.totalBytes} bytes).")
                 }
             }

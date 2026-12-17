@@ -102,12 +102,36 @@ data class WasmModuleStats(
     }
 }
 
+/** Distinguishes core WebAssembly modules (version `1`, layer `0`) from Component Model binaries (version `13`, layer `1`). */
+enum class WasmBinaryFormat {
+    CORE_MODULE,
+    COMPONENT,
+}
+
+/** Section-level summary of a WebAssembly Component Model binary (`\0asm\x0d\x00\x01\x00`). */
+data class WasmComponentStats(
+    val version: Int,
+    val layer: Int,
+    val rawBytes: Int,
+    val deflateBytes: Int,
+    val gzipBytes: Int,
+    val sha256Hex: String,
+    val sections: List<WasmSectionInfo>,
+    val customSections: List<WasmSectionInfo>,
+    val coreModuleCount: Int,
+    val coreInstanceCount: Int,
+    val componentCount: Int,
+)
+
 /**
  * Pure-Kotlin WebAssembly 3.0 binary inspector combining exact byte-level section/function parsing
  * with Chasm 2.5.0's typed import/export decoding (avoiding heuristic opcode guessing).
  */
 object WasmBinaryInspector {
     private val WASM_MAGIC: ByteArray = byteArrayOf(0x00, 0x61, 0x73, 0x6D)
+    const val CORE_MODULE_VERSION: Int = 1
+    const val COMPONENT_VERSION: Int = 0x0D
+    const val COMPONENT_LAYER: Int = 1
 
     fun parseSymbolMap(file: File): Map<Int, String> {
         if (!file.isFile) return emptyMap()
@@ -122,16 +146,87 @@ object WasmBinaryInspector {
         return result
     }
 
-    fun inspect(wasmBytes: ByteArray, symbolMap: Map<Int, String> = emptyMap()): WasmModuleStats {
+    /** Reads the 8-byte `\0asm` header and classifies [wasmBytes] as a core module or a WebAssembly Component. */
+    fun detectFormat(wasmBytes: ByteArray): WasmBinaryFormat {
+        val versionWord = readHeaderVersionWord(wasmBytes)
+        val version = versionWord and 0xFFFF
+        val layer = (versionWord ushr 16) and 0xFFFF
+        return when {
+            layer == 0 && version == CORE_MODULE_VERSION -> WasmBinaryFormat.CORE_MODULE
+            layer == COMPONENT_LAYER && version == COMPONENT_VERSION -> WasmBinaryFormat.COMPONENT
+            else -> throw IllegalArgumentException("Unsupported Wasm binary version $versionWord (expected 1)")
+        }
+    }
+
+    private fun readHeaderVersionWord(wasmBytes: ByteArray): Int {
         require(wasmBytes.size >= 8) { "Wasm binary too short (${wasmBytes.size} bytes)" }
         for (i in 0 until 4) {
             require(wasmBytes[i] == WASM_MAGIC[i]) { "Invalid Wasm magic header (expected \\0asm)" }
         }
-        val version = (wasmBytes[4].toInt() and 0xFF) or
+        return (wasmBytes[4].toInt() and 0xFF) or
             ((wasmBytes[5].toInt() and 0xFF) shl 8) or
             ((wasmBytes[6].toInt() and 0xFF) shl 16) or
             ((wasmBytes[7].toInt() and 0xFF) shl 24)
-        require(version == 1) { "Unsupported Wasm binary version $version (expected 1)" }
+    }
+
+    /** Inspects section framing and sizes of a WebAssembly Component Model binary without external tools. */
+    fun inspectComponent(componentBytes: ByteArray): WasmComponentStats {
+        val format = detectFormat(componentBytes)
+        require(format == WasmBinaryFormat.COMPONENT) {
+            "Expected a WebAssembly Component (version 0x0001000d, layer 1), but got a core Wasm module (version 1)."
+        }
+        val sections = mutableListOf<WasmSectionInfo>()
+        val customSections = mutableListOf<WasmSectionInfo>()
+        var coreModuleCount = 0
+        var coreInstanceCount = 0
+        var componentCount = 0
+        val reader = ByteReader(componentBytes, 8)
+        while (reader.hasRemaining()) {
+            val sectionStart = reader.position
+            val sectionId = reader.readU8()
+            val payloadSize = reader.readUleb32()
+            val payloadStart = reader.position
+            val payloadEnd = payloadStart + payloadSize
+            require(payloadEnd <= componentBytes.size) {
+                "Truncated Wasm component section id=$sectionId (needs $payloadSize bytes at $payloadStart, file size ${componentBytes.size})"
+            }
+            val totalSize = payloadEnd - sectionStart
+            if (sectionId == 0) {
+                val customName = reader.readUtf8Name(payloadEnd)
+                val info = WasmSectionInfo(0, "custom:$customName", payloadSize, totalSize)
+                sections.add(info)
+                customSections.add(info)
+            } else {
+                when (sectionId) {
+                    1 -> coreModuleCount++
+                    2 -> coreInstanceCount++
+                    4 -> componentCount++
+                }
+                sections.add(WasmSectionInfo(sectionId, componentSectionName(sectionId), payloadSize, totalSize))
+            }
+            reader.position = payloadEnd
+        }
+        return WasmComponentStats(
+            version = COMPONENT_VERSION,
+            layer = COMPONENT_LAYER,
+            rawBytes = componentBytes.size,
+            deflateBytes = deflateSize(componentBytes),
+            gzipBytes = gzipSize(componentBytes),
+            sha256Hex = sha256Hex(componentBytes),
+            sections = sections,
+            customSections = customSections,
+            coreModuleCount = coreModuleCount,
+            coreInstanceCount = coreInstanceCount,
+            componentCount = componentCount,
+        )
+    }
+
+    fun inspect(wasmBytes: ByteArray, symbolMap: Map<Int, String> = emptyMap()): WasmModuleStats {
+        val format = detectFormat(wasmBytes)
+        require(format == WasmBinaryFormat.CORE_MODULE) {
+            "Binary is a WebAssembly Component (version 0x0001000d, layer 1), not a core Wasm module (version 1). " +
+                "Use inspectComponent() for components, or inspect/verify the core module before componentization."
+        }
 
         val sections = mutableListOf<WasmSectionInfo>()
         val customSections = mutableListOf<WasmSectionInfo>()
@@ -300,6 +395,22 @@ object WasmBinaryInspector {
         11 -> "data"
         12 -> "dataCount"
         13 -> "tag"
+        else -> "section#$id"
+    }
+
+    private fun componentSectionName(id: Int): String = when (id) {
+        1 -> "core:module"
+        2 -> "core:instance"
+        3 -> "core:type"
+        4 -> "component"
+        5 -> "instance"
+        6 -> "alias"
+        7 -> "type"
+        8 -> "canon"
+        9 -> "start"
+        10 -> "import"
+        11 -> "export"
+        12 -> "value"
         else -> "section#$id"
     }
 

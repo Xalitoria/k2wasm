@@ -62,9 +62,10 @@ object SizeReport {
         stats: WasmModuleStats,
         profileName: String,
         capabilityAudit: CapabilityAudit? = null,
+        componentMode: Boolean = false,
     ): List<String> = buildList {
         val isDebug = profileName.equals("debug", ignoreCase = true)
-        if (!isDebug && stats.exports.any { it.name == "cabi_realloc" }) {
+        if (!isDebug && !componentMode && stats.exports.any { it.name == "cabi_realloc" }) {
             add("Export 'cabi_realloc' is present; leave dropComponentModelExports = true unless targeting the Wasm Component Model.")
         }
         val dataBytes = stats.sections.firstOrNull { it.name == "data" }?.totalBytes ?: 0

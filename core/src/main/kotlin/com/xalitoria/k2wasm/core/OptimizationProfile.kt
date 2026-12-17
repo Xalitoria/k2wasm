@@ -160,12 +160,20 @@ enum class WasmRuntimeTarget(
         supportsMultiValue = true,
     ),
 
-    /** Wasmtime 47+ (Wasm 3.0 + Tier-1 GC + EH + tail-call + SIMD + memory64 + stack-switching). */
+    /**
+     * Wasmtime 47+ (Wasm 3.0 + Tier-1 GC + EH + tail-call + SIMD + memory64 + threads).
+     *
+     * Leaves [supportsStackSwitching] disabled by default because Wasmtime keeps stack-switching
+     * opt-in (off by default in embedded hosts and the CLI); opt in via `enableStackSwitching = true`
+     * when targeting a host that enables it. Note that Kotlin/Wasm binaries using objects, strings,
+     * collections, or linear-memory allocation require enabling Wasmtime's `gc` feature (plus a
+     * collector such as `gc-copying`) and `wasm_exceptions` unless compiled with traps (`tiny`).
+     */
     WASMTIME(
         cliName = "wasmtime",
         supportsTailCall = true,
         supportsExceptionHandling = true,
-        supportsStackSwitching = true,
+        supportsStackSwitching = false,
         supportsSimd = true,
         supportsMemory64 = true,
         supportsThreads = true,
@@ -211,7 +219,7 @@ enum class WasmRuntimeTarget(
     companion object {
         fun parse(raw: String): WasmRuntimeTarget = when (raw.trim().lowercase().replace('_', '-')) {
             "chasm", "chasm-2.5", "chasm-3.0" -> CHASM
-            "wasmtime", "wasmtime-47" -> WASMTIME
+            "wasmtime", "wasmtime-47", "wasmtime-50" -> WASMTIME
             "wasm3", "portable", "portable-wasm-3", "wasm-3.0" -> PORTABLE_WASM_3
             "conservative", "conservative-gc", "gc" -> CONSERVATIVE_GC
             else -> throw IllegalArgumentException(
@@ -233,6 +241,8 @@ data class ResolvedOptimizationSettings(
     val disableDebugInfo: Boolean = profile.disableDebugInfo,
     val disableKClassFqn: Boolean = profile.disableKClassFqn,
     val enableTailCalls: Boolean = profile.enableTailCalls && runtimeTarget.supportsTailCall,
+    val enableStackSwitching: Boolean = runtimeTarget.supportsStackSwitching,
+    val enableSimd: Boolean = runtimeTarget.supportsSimd,
     val enableAdvancedOptimizations: Boolean = profile.enableAdvancedOptimizations,
     val stripPreconditionMessages: Boolean = profile.stripPreconditionMessages,
     val stripAssertions: Boolean = profile.stripAssertions,
@@ -268,6 +278,20 @@ data class ResolvedOptimizationSettings(
         dropExports + "cabi_realloc"
     } else {
         dropExports
+    }
+
+    /** Effective forbidden feature names reflecting both [runtimeTarget] and explicit per-proposal overrides. */
+    fun forbiddenFeatureNames(): Set<String> = buildSet {
+        addAll(runtimeTarget.forbiddenFeatureNames())
+        if (enableStackSwitching) remove("stack-switching") else add("stack-switching")
+        if (enableSimd) {
+            remove("simd")
+            remove("relaxed-simd")
+        } else {
+            add("simd")
+            add("relaxed-simd")
+        }
+        if (enableTailCalls) remove("tail-call") else if (!runtimeTarget.supportsTailCall) add("tail-call")
     }
 }
 
@@ -309,7 +333,7 @@ object BinaryenPipeline {
         if (settings.enableTailCalls) {
             add("-Xwasm-enable-tail-calls=true")
         }
-        if (!settings.runtimeTarget.supportsStackSwitching) {
+        if (!settings.enableStackSwitching) {
             add("-Xwasm-use-stack-switching-proposal=false")
         }
         if (settings.enableAdvancedOptimizations) {
@@ -338,13 +362,13 @@ object BinaryenPipeline {
         if (settings.runtimeTarget.supportsMultiValue) {
             add("--enable-multivalue")
         }
-        if (settings.enableTailCalls && settings.runtimeTarget.supportsTailCall) {
+        if (settings.enableTailCalls) {
             add("--enable-tail-call")
         }
-        if (settings.runtimeTarget.supportsStackSwitching) {
+        if (settings.enableStackSwitching) {
             add("--enable-stack-switching")
         }
-        if (settings.runtimeTarget.supportsSimd) {
+        if (settings.enableSimd) {
             add("--enable-simd")
         }
     }
@@ -360,9 +384,9 @@ object BinaryenPipeline {
         add("--remove-unused-types")
         add("-Oz")
         if (settings.stripCustomSections) {
-            if ("name" !in settings.preserveCustomSections) add("--strip-debug")
-            if ("producers" !in settings.preserveCustomSections) add("--strip-producers")
-            if ("target_features" !in settings.preserveCustomSections) add("--strip-target-features")
+            if (!WasmStripper.matchesCustomSectionPattern("name", settings.preserveCustomSections)) add("--strip-debug")
+            if (!WasmStripper.matchesCustomSectionPattern("producers", settings.preserveCustomSections)) add("--strip-producers")
+            if (!WasmStripper.matchesCustomSectionPattern("target_features", settings.preserveCustomSections)) add("--strip-target-features")
         }
     }
 
@@ -488,9 +512,9 @@ object BinaryenPipeline {
         }
 
         if (settings.stripCustomSections) {
-            if ("name" !in settings.preserveCustomSections) add("--strip-debug")
-            if ("producers" !in settings.preserveCustomSections) add("--strip-producers")
-            if ("target_features" !in settings.preserveCustomSections) add("--strip-target-features")
+            if (!WasmStripper.matchesCustomSectionPattern("name", settings.preserveCustomSections)) add("--strip-debug")
+            if (!WasmStripper.matchesCustomSectionPattern("producers", settings.preserveCustomSections)) add("--strip-producers")
+            if (!WasmStripper.matchesCustomSectionPattern("target_features", settings.preserveCustomSections)) add("--strip-target-features")
         }
 
         addAll(settings.extraBinaryenArgs)

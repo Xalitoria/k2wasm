@@ -1,9 +1,11 @@
 package com.xalitoria.k2wasm.gradle
 
 import com.xalitoria.k2wasm.core.BinaryenPipeline
+import com.xalitoria.k2wasm.core.ComponentPipeline
 import com.xalitoria.k2wasm.core.OptimizationProfile
 import com.xalitoria.k2wasm.core.ResolvedOptimizationSettings
 import com.xalitoria.k2wasm.core.WasmRuntimeTarget
+import com.xalitoria.k2wasm.gradle.tasks.K2WasmComponentizeTask
 import com.xalitoria.k2wasm.gradle.tasks.K2WasmDiffTask
 import com.xalitoria.k2wasm.gradle.tasks.K2WasmOptimizeTask
 import com.xalitoria.k2wasm.gradle.tasks.K2WasmPackTask
@@ -196,6 +198,7 @@ class K2WasmPlugin : KotlinCompilerPluginSupportPlugin {
                     task.outputEntryName.set(extension.bundle.entryName.orElse(extension.outputFileName))
                     task.profileName.set(settings.profile.cliName)
                     task.runtimeTargetName.set(settings.runtimeTarget.cliName)
+                    task.componentMode.set(extension.component.enabled)
                     task.rawWasmDirectory.set(selectedBinary.linkTask.flatMap { it.destinationDirectory })
                     task.finalWasmFile.set(optimizeTask.flatMap { it.outputWasmFile })
                     if (extension.dumpIrSizes.get()) {
@@ -215,6 +218,7 @@ class K2WasmPlugin : KotlinCompilerPluginSupportPlugin {
                 }
 
                 val verifyEnabled = extension.verify.enabled
+                val componentEnabled = extension.component.enabled
                 val verifyTask = target.tasks.register("k2wasmVerify", K2WasmVerifyTask::class.java) { task ->
                     task.group = "verification"
                     task.description = "Checks the compiled .wasm against k2wasm ABI/size contracts and runs Chasm 2.5.0 verification."
@@ -242,10 +246,14 @@ class K2WasmPlugin : KotlinCompilerPluginSupportPlugin {
                     task.requireReactorInitialize.set(extension.contract.requireReactorInitialize)
                     task.forbidStartSection.set(extension.contract.forbidStartSection)
                     task.forbidCustomSections.set(extension.contract.forbidCustomSections)
-                    task.allowedCustomSections.set(extension.contract.allowedCustomSections)
+                    task.allowedCustomSections.set(
+                        extension.contract.allowedCustomSections.zip(componentEnabled) { user, isComponent ->
+                            if (isComponent) user + "component-type:*" else user
+                        },
+                    )
                     task.forbiddenFeatures.set(
                         extension.contract.forbiddenFeatures.map { user ->
-                            user + settings.runtimeTarget.forbiddenFeatureNames()
+                            user + settings.forbiddenFeatureNames()
                         },
                     )
                     task.maxRawBytes.set(extension.contract.maxRawBytes)
@@ -265,14 +273,68 @@ class K2WasmPlugin : KotlinCompilerPluginSupportPlugin {
                     )
                 }
 
-                val bundleEnabled = extension.bundle.enabled
                 val projectLayout = target.layout
+                val projectDirFile = projectLayout.projectDirectory.asFile
+                val defaultComponentFile = extension.outputDirectory.file(
+                    extension.moduleName.map { "$it.component.wasm" },
+                )
+                val resolvedComponentFile = extension.component.outputFile.orElse(defaultComponentFile)
+                val componentizeTask = target.tasks.register("k2wasmComponentize", K2WasmComponentizeTask::class.java) { task ->
+                    task.group = TASK_GROUP
+                    task.description = "Wraps the optimized core .wasm module into a WebAssembly Component via wasm-tools."
+                    task.onlyIf { componentEnabled.get() }
+                    task.coreWasmFile.set(optimizeTask.flatMap { it.outputWasmFile })
+                    task.witDirectory.set(extension.component.witDirectory)
+                    task.witFile.set(extension.component.witFile)
+                    task.world.set(extension.component.world)
+                    task.encoding.set(extension.component.encoding)
+                    task.witFeatures.set(extension.component.witFeatures)
+                    task.extraEmbedArgs.set(extension.component.extraEmbedArgs)
+                    task.extraNewArgs.set(extension.component.extraNewArgs)
+                    task.adapters.set(extension.component.adapters)
+                    task.adapterKeys.set(
+                        extension.component.adapters.map { entries ->
+                            entries.map { entry ->
+                                val file = File(entry.adapterPath)
+                                val rel = file.relativeToOrNull(projectDirFile)?.invariantSeparatorsPath ?: file.name
+                                "${entry.moduleName.orEmpty()}|$rel"
+                            }
+                        },
+                    )
+                    task.adapterFiles.from(
+                        extension.component.adapters.map { entries ->
+                            entries.map { File(it.adapterPath) }
+                        },
+                    )
+                    task.validate.set(extension.component.validate)
+                    val defaultFeatures = ComponentPipeline.defaultValidateFeatures(settings)
+                    task.validateFeatures.set(
+                        extension.component.validateFeatures.map { explicit ->
+                            explicit.ifEmpty { defaultFeatures }
+                        },
+                    )
+                    task.wasmToolsExecutable.set(extension.component.wasmToolsExecutable)
+                    task.emitSha256.set(extension.component.emitSha256)
+                    task.outputComponentFile.set(resolvedComponentFile)
+                    task.outputSha256File.set(
+                        resolvedComponentFile.map { file ->
+                            projectLayout.projectDirectory.file("${file.asFile.absolutePath}.sha256")
+                        },
+                    )
+                }
+
+                val bundleEnabled = extension.bundle.enabled
+                val packComponentBinary = extension.component.enabled.get() && extension.component.packComponent.get()
                 val packTask = target.tasks.register("k2wasmPack", K2WasmPackTask::class.java) { task ->
                     task.group = TASK_GROUP
                     task.description = "Packages the verified .wasm binary and configured resources into a deterministic ZIP archive."
                     task.onlyIf { bundleEnabled.get() }
                     task.dependsOn(verifyTask)
-                    task.wasmFile.set(optimizeTask.flatMap { it.outputWasmFile })
+                    if (packComponentBinary) {
+                        task.wasmFile.set(componentizeTask.flatMap { it.outputComponentFile })
+                    } else {
+                        task.wasmFile.set(optimizeTask.flatMap { it.outputWasmFile })
+                    }
                     task.entryName.set(extension.bundle.entryName.orElse(extension.outputFileName))
                     task.compressionLevel.set(extension.bundle.compressionLevel)
                     task.emitSha256.set(extension.bundle.emitSha256)
@@ -282,7 +344,6 @@ class K2WasmPlugin : KotlinCompilerPluginSupportPlugin {
                         task.abiDescriptorFile.set(reportTask.flatMap { it.abiDescriptorFile })
                     }
                     task.forbiddenArchivePrefixes.set(extension.bundle.forbiddenArchivePrefixes)
-                    val projectDirFile = projectLayout.projectDirectory.asFile
                     task.sources.set(extension.bundle.sources)
                     task.sourceArchiveKeys.set(
                         extension.bundle.sources.map { entries ->
@@ -330,6 +391,9 @@ class K2WasmPlugin : KotlinCompilerPluginSupportPlugin {
                     task.group = TASK_GROUP
                     task.description = "Builds, optimizes, verifies, reports, and (if enabled) packs the WebAssembly module."
                     task.dependsOn(optimizeTask, verifyTask, reportTask)
+                    if (extension.component.enabled.get()) {
+                        task.dependsOn(componentizeTask)
+                    }
                     if (extension.bundle.enabled.get()) {
                         task.dependsOn(packTask)
                     }
@@ -338,6 +402,11 @@ class K2WasmPlugin : KotlinCompilerPluginSupportPlugin {
                 if (extension.wireIntoCheck.get() && extension.verify.enabled.get()) {
                     target.tasks.matching { it.name == "check" }.configureEach { checkTask ->
                         checkTask.dependsOn(verifyTask)
+                    }
+                }
+                if (extension.wireIntoCheck.get() && extension.component.enabled.get() && extension.component.wireIntoCheck.get()) {
+                    target.tasks.matching { it.name == "check" }.configureEach { checkTask ->
+                        checkTask.dependsOn(componentizeTask)
                     }
                 }
             }
@@ -390,6 +459,9 @@ class K2WasmPlugin : KotlinCompilerPluginSupportPlugin {
             ?.let(WasmRuntimeTarget::parse)
             ?: extension.runtimeTarget.get()
         val trapsInsteadOfExceptions = extension.useTrapsInsteadOfExceptions.orNull ?: profile.useTrapsInsteadOfExceptions
+        val componentEnabled = extension.component.enabled.get()
+        val preservedCustomSections = extension.preserveCustomSections.get() +
+            if (componentEnabled) setOf("component-type:*") else emptySet()
         return ResolvedOptimizationSettings(
             profile = profile,
             runtimeTarget = runtimeTarget,
@@ -398,12 +470,14 @@ class K2WasmPlugin : KotlinCompilerPluginSupportPlugin {
             disableDebugInfo = extension.disableDebugInfo.orNull ?: profile.disableDebugInfo,
             disableKClassFqn = extension.disableKClassFqn.orNull ?: profile.disableKClassFqn,
             enableTailCalls = extension.enableTailCalls.orNull ?: (profile.enableTailCalls && runtimeTarget.supportsTailCall),
+            enableStackSwitching = extension.enableStackSwitching.orNull ?: runtimeTarget.supportsStackSwitching,
+            enableSimd = extension.enableSimd.orNull ?: runtimeTarget.supportsSimd,
             enableAdvancedOptimizations = extension.enableAdvancedOptimizations.orNull ?: profile.enableAdvancedOptimizations,
             stripPreconditionMessages = extension.ir.stripPreconditionMessages.orNull ?: profile.stripPreconditionMessages,
             stripAssertions = extension.ir.stripAssertions.orNull ?: profile.stripAssertions,
             stripCustomSections = extension.stripCustomSections.orNull ?: profile.stripCustomSections,
-            preserveCustomSections = extension.preserveCustomSections.get(),
-            dropComponentModelExports = extension.dropComponentModelExports.orNull ?: (profile != OptimizationProfile.DEBUG),
+            preserveCustomSections = preservedCustomSections,
+            dropComponentModelExports = extension.dropComponentModelExports.orNull ?: (!componentEnabled && profile != OptimizationProfile.DEBUG),
             dropExports = extension.dropExports.get(),
             convertStartToInitialize = extension.convertStartToInitialize.get(),
             closedWorld = extension.closedWorld.orNull ?: profile.closedWorld,

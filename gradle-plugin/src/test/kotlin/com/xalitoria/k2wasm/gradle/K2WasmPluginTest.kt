@@ -1,11 +1,15 @@
 package com.xalitoria.k2wasm.gradle
 
 import com.xalitoria.k2wasm.core.OptimizationProfile
+import com.xalitoria.k2wasm.core.WasmBinaryFormat
+import com.xalitoria.k2wasm.core.WasmBinaryInspector
 import com.xalitoria.k2wasm.core.WasmRuntimeTarget
+import com.xalitoria.k2wasm.gradle.tasks.K2WasmComponentizeTask
 import com.xalitoria.k2wasm.gradle.tasks.K2WasmPackTask
 import com.xalitoria.k2wasm.gradle.tasks.K2WasmVerifyTask
 import org.gradle.api.GradleException
 import org.gradle.api.tasks.Input
+import org.gradle.api.tasks.InputFiles
 import org.gradle.api.tasks.Internal
 import org.gradle.testfixtures.ProjectBuilder
 import java.io.ByteArrayOutputStream
@@ -189,5 +193,151 @@ class K2WasmPluginTest {
         assertTrue(boomLine.contains("FAILED"), boomLine)
         assertTrue(boomLine.contains("error="), boomLine)
         assertTrue(boomLine.contains("env.ping(*)"), boomLine)
+    }
+
+    @Test
+    fun `wasmComponent preset configures defaults and K2WasmComponentizeTask invokes wasm-tools and writes sha256`(): Unit {
+        val project = ProjectBuilder.builder().withName("comp-plugin").build()
+        project.pluginManager.apply("com.xalitoria.k2wasm")
+        val extension = project.extensions.getByType(K2WasmExtension::class.java)
+
+        val witDir = project.file("wit").apply {
+            mkdirs()
+            resolve("world.wit").writeText("package demo:addon@0.1.0;\nworld addon {}\n")
+        }
+        val adapter = project.file("adapters/p1.wasm").apply {
+            parentFile.mkdirs()
+            writeBytes(byteArrayOf(0x00, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00))
+        }
+        extension.wasmComponent()
+        extension.component {
+            it.wit("wit")
+            it.world.set("addon")
+            it.encoding.set("utf8")
+            it.adapt("wasi_snapshot_preview1", "adapters/p1.wasm")
+        }
+
+        assertTrue(extension.component.enabled.get())
+        assertEquals(false, extension.dropComponentModelExports.get())
+        assertTrue(extension.convertStartToInitialize.get())
+        assertTrue(extension.ensureReactorInitialize.get())
+        assertTrue("component-type:*" in extension.preserveCustomSections.get())
+        assertTrue("component-type:*" in extension.contract.allowedCustomSections.get())
+        assertEquals(witDir.canonicalFile, extension.component.witDirectory.get().asFile.canonicalFile)
+        assertFalse(extension.component.witFile.isPresent)
+        assertEquals(1, extension.component.adapters.get().size)
+
+        // Verify cache-safety annotations on K2WasmComponentizeTask.
+        val adaptersGetter = K2WasmComponentizeTask::class.java.getMethod("getAdapters")
+        val adapterKeysGetter = K2WasmComponentizeTask::class.java.getMethod("getAdapterKeys")
+        val adapterFilesGetter = K2WasmComponentizeTask::class.java.getMethod("getAdapterFiles")
+        val exeGetter = K2WasmComponentizeTask::class.java.getMethod("getWasmToolsExecutable")
+        assertTrue(adaptersGetter.isAnnotationPresent(Internal::class.java))
+        assertFalse(adaptersGetter.isAnnotationPresent(Input::class.java))
+        assertTrue(adapterKeysGetter.isAnnotationPresent(Input::class.java))
+        assertTrue(adapterFilesGetter.isAnnotationPresent(InputFiles::class.java))
+        assertTrue(exeGetter.isAnnotationPresent(Internal::class.java))
+
+        val isWindows = System.getProperty("os.name").lowercase().contains("windows")
+        if (isWindows) return
+
+        val logFile = project.file("build/wasm-tools.log")
+        val fakeExe = project.file("build/fake-wasm-tools.sh").apply {
+            parentFile.mkdirs()
+            writeText(
+                """
+                #!/usr/bin/env bash
+                set -euo pipefail
+                echo "${'$'}*" >> "${logFile.absolutePath}"
+                if [ "${'$'}{FAKE_FAIL:-0}" = "1" ] && [ "${'$'}1" = "component" ] && [ "${'$'}2" = "new" ]; then
+                  echo "simulated adapter failure" >&2
+                  exit 2
+                fi
+                out=""
+                prev=""
+                for arg in "${'$'}@"; do
+                  if [ "${'$'}prev" = "-o" ]; then out="${'$'}arg"; fi
+                  prev="${'$'}arg"
+                done
+                if [ "${'$'}1" = "component" ] && [ "${'$'}2" = "embed" ]; then
+                  printf '\x00asm\x01\x00\x00\x00' > "${'$'}out"
+                elif [ "${'$'}1" = "component" ] && [ "${'$'}2" = "new" ]; then
+                  printf '\x00asm\x0d\x00\x01\x00\x01\x08\x00asm\x01\x00\x00\x00' > "${'$'}out"
+                fi
+                """.trimIndent() + "\n",
+            )
+            setExecutable(true)
+        }
+        val coreFile = project.file("build/core.wasm").apply {
+            writeBytes(byteArrayOf(0x00, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00))
+        }
+        val outComp = project.file("build/out.component.wasm")
+        val outSha = project.file("build/out.component.wasm.sha256")
+        val task = project.tasks.register("testComponentize", K2WasmComponentizeTask::class.java).get().apply {
+            coreWasmFile.set(coreFile)
+            witDirectory.set(witDir)
+            world.set("addon")
+            encoding.set("utf8")
+            witFeatures.set(listOf("feat1"))
+            extraEmbedArgs.set(emptyList())
+            extraNewArgs.set(emptyList())
+            adapters.set(listOf(ComponentAdapterEntry("wasi_snapshot_preview1", adapter.absolutePath)))
+            adapterKeys.set(listOf("wasi_snapshot_preview1|adapters/p1.wasm"))
+            adapterFiles.from(adapter)
+            validate.set(true)
+            validateFeatures.set(listOf("component-model", "gc"))
+            wasmToolsExecutable.set(fakeExe.absolutePath)
+            emitSha256.set(true)
+            outputComponentFile.set(outComp)
+            outputSha256File.set(outSha)
+        }
+        task.componentize()
+
+        assertTrue(outComp.isFile)
+        assertEquals(WasmBinaryFormat.COMPONENT, WasmBinaryInspector.detectFormat(outComp.readBytes()))
+        assertTrue(outSha.readText().contains("out.component.wasm"))
+        val invocations = logFile.readLines()
+        assertEquals(3, invocations.size, "invocations=$invocations")
+        assertTrue(invocations[0].startsWith("component embed --world addon --encoding utf8 --features=feat1"), invocations[0])
+        assertTrue(invocations[1].startsWith("component new --adapt wasi_snapshot_preview1="), invocations[1])
+        assertTrue(invocations[2].startsWith("validate --features=component-model,gc "), invocations[2])
+
+        // Omitting WIT skips `component embed`.
+        logFile.delete()
+        val noWitTask = project.tasks.register("testComponentizeNoWit", K2WasmComponentizeTask::class.java).get().apply {
+            coreWasmFile.set(coreFile)
+            witFeatures.set(emptyList())
+            extraEmbedArgs.set(emptyList())
+            extraNewArgs.set(emptyList())
+            adapters.set(emptyList())
+            adapterKeys.set(emptyList())
+            validate.set(false)
+            validateFeatures.set(emptyList())
+            wasmToolsExecutable.set(fakeExe.absolutePath)
+            emitSha256.set(false)
+            outputComponentFile.set(project.file("build/nowit.component.wasm"))
+            outputSha256File.set(project.file("build/nowit.component.wasm.sha256"))
+        }
+        noWitTask.componentize()
+        assertEquals(1, logFile.readLines().size)
+        assertTrue(logFile.readLines().single().startsWith("component new "), logFile.readText())
+
+        // Missing executable fails with a clear install hint.
+        val missingTask = project.tasks.register("testComponentizeMissing", K2WasmComponentizeTask::class.java).get().apply {
+            coreWasmFile.set(coreFile)
+            witFeatures.set(emptyList())
+            extraEmbedArgs.set(emptyList())
+            extraNewArgs.set(emptyList())
+            adapters.set(emptyList())
+            adapterKeys.set(emptyList())
+            validate.set(false)
+            validateFeatures.set(emptyList())
+            wasmToolsExecutable.set("/no/such/wasm-tools-binary")
+            emitSha256.set(false)
+            outputComponentFile.set(project.file("build/missing.component.wasm"))
+            outputSha256File.set(project.file("build/missing.component.wasm.sha256"))
+        }
+        val missingEx = assertFailsWith<GradleException> { missingTask.componentize() }
+        assertTrue(missingEx.message.orEmpty().contains("cargo install wasm-tools"), missingEx.message)
     }
 }
