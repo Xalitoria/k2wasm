@@ -179,3 +179,14 @@ When bumping the Kotlin version (currently `2.5.0`), re-verify these lockstep AP
 - `compiler-plugin`: `@OptIn(ExperimentalCompilerApi::class, MessageCollectorAccess::class, UnsafeDuringIrConstructionAPI::class)` K2 IR lowering in `K2WasmIrTransformer`.
 - `runtime`: `@OptIn(ComponentModelInternalApi::class)` call to `kotlin.wasm.unsafe.componentModelRealloc` inside `allocateScratchBuffer` (confirm it still delegates to the singleton allocator with 8-byte alignment and non-zero base addresses).
 - `core`: unstable `-Xwasm-*` link flags in `BinaryenPipeline.kotlinLinkCompilerArgs` and Kotlin/Wasm's `cabi_realloc` / dead string-table loader shapes.
+
+## License
+
+Copyright (c) 2026 Xalitoria.
+
+This project is licensed under the **Mozilla Public License Version 2.0 (`MPL-2.0`)** — see [LICENSE](LICENSE) for the full text.
+
+> This Source Code Form is subject to the terms of the Mozilla Public License, v. 2.0. If a copy of the MPL was not distributed with this file, You can obtain one at https://mozilla.org/MPL/2.0/.
+
+Exhibit B ("Incompatible With Secondary Licenses") is **not** applied, so `k2wasm` remains compatible with Secondary Licenses such as `GPL-3.0`. Modifications to `k2wasm`'s own source files remain under `MPL-2.0`, while larger works (including compiled `.wasm` plugins, mods, and addons) may be distributed under other licenses.
+

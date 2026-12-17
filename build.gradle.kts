@@ -1,3 +1,7 @@
+import org.gradle.api.publish.PublishingExtension
+import org.gradle.api.publish.maven.MavenPublication
+import org.gradle.jvm.tasks.Jar
+
 plugins {
     base
     alias(libs.plugins.kotlin.jvm) apply false
@@ -9,10 +13,33 @@ allprojects {
     version = "0.1.0"
 }
 
+val rootLicenseFile = layout.projectDirectory.file("LICENSE")
+
 subprojects {
     apply(plugin = "maven-publish")
     tasks.withType<JavaCompile>().configureEach {
         options.release.set(21)
+    }
+    tasks.withType<Jar>().configureEach {
+        from(rootLicenseFile) {
+            into("META-INF")
+        }
+    }
+    extensions.configure<PublishingExtension> {
+        publications.withType<MavenPublication>().configureEach {
+            pom {
+                licenses {
+                    license {
+                        name.set("Mozilla Public License Version 2.0")
+                        url.set("https://mozilla.org/MPL/2.0/")
+                        distribution.set("repo")
+                    }
+                }
+                organization {
+                    name.set("Xalitoria")
+                }
+            }
+        }
     }
 }
 
