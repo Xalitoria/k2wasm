@@ -244,18 +244,18 @@ class ScratchBufferTest {
             -1 to 5,
         )
         buffer.withCursor { cursor ->
-            for ((value, expectedWidth) in cases) {
+            for ([value, expectedWidth] in cases) {
                 assertEquals(expectedWidth, cursor.writeVarInt(value), "width for $value")
             }
             cursor.reset()
-            for ((value, _) in cases) {
+            for ([value, _] in cases) {
                 assertEquals(value, cursor.readVarInt(), "round-trip for $value")
             }
         }
     }
 
     @Test
-    fun `round trips big-endian primitives on ScratchBuffer and ScratchCursor`(): Unit {
+    fun `round trips big-endian primitives on ScratchBuffer and ScratchCursor`() {
         withScratchBuffer(capacityBytes = 128) { buffer ->
             buffer.putShortBe(0, 0x1234)
             assertEquals(0x12.toByte(), buffer.getByte(0))
@@ -307,7 +307,7 @@ class ScratchBufferTest {
     }
 
     @Test
-    fun `allocates reusable ScratchBuffer with persistence disjointness and bounds checks`(): Unit {
+    fun `allocates reusable ScratchBuffer with persistence disjointness and bounds checks`() {
         assertFailsWith<IndexOutOfBoundsException> { allocateScratchBuffer(-1) }
         val empty = allocateScratchBuffer(0)
         assertEquals(0, empty.capacityBytes)

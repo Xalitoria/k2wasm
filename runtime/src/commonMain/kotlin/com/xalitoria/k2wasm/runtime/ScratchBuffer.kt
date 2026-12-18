@@ -183,7 +183,7 @@ public class ScratchCursor(
     private val limitOffset: Int = buffer.capacityBytes,
 ) {
     init {
-        checkBounds(startOffset >= 0 && limitOffset >= startOffset && limitOffset <= buffer.capacityBytes)
+        checkBounds(startOffset in 0..limitOffset && limitOffset <= buffer.capacityBytes)
     }
 
     public var position: Int = startOffset
@@ -193,11 +193,11 @@ public class ScratchCursor(
         get() = limitOffset - position
 
     private fun requireRemaining(byteCount: Int) {
-        checkBounds(byteCount >= 0 && byteCount <= remaining)
+        checkBounds(byteCount in 0..remaining)
     }
 
     public fun reset(newPosition: Int = startOffset) {
-        checkBounds(newPosition >= startOffset && newPosition <= limitOffset)
+        checkBounds(newPosition in startOffset..limitOffset)
         position = newPosition
     }
 
@@ -482,7 +482,7 @@ public inline fun <R> ScratchBuffer.withCursor(
     limitOffset: Int = capacityBytes,
     block: (ScratchCursor) -> R,
 ): R {
-    checkBounds(startOffset >= 0 && limitOffset >= startOffset && limitOffset <= capacityBytes)
+    checkBounds(startOffset in 0..limitOffset && limitOffset <= capacityBytes)
     return block(ScratchCursor(this, startOffset, limitOffset))
 }
 
