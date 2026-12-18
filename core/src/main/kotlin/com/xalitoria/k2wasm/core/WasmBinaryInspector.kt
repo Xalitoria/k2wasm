@@ -123,9 +123,9 @@ public data class WasmModuleStats(
      * dataCount, imported and defined memories), and opcode-level scanning ([codeFeatures]).
      */
     public fun detectedFeatures(): Set<String> = buildSet {
-        for (feature in targetFeatures) {
-            if (feature.prefix == '+' || feature.prefix == '=') {
-                add(WasmFeatureNames.normalize(feature.name))
+        for ((prefix, name) in targetFeatures) {
+            if (prefix == '+' || prefix == '=') {
+                add(WasmFeatureNames.normalize(name))
             }
         }
         for (feature in codeFeatures) {

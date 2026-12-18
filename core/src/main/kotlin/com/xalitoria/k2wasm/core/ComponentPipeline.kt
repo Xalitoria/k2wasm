@@ -97,7 +97,7 @@ public object ComponentPipeline {
     ): List<String> = buildList {
         add("component")
         add("new")
-        for ((moduleName, adapterPath) in adapters) {
+        for ([moduleName, adapterPath] in adapters) {
             val trimmedName = moduleName?.trim()?.takeIf { it.isNotEmpty() }
             add("--adapt")
             add(if (trimmedName != null) "$trimmedName=$adapterPath" else adapterPath)
@@ -142,7 +142,7 @@ public object ComponentPipeline {
         if (witPath != null && !witPath.exists()) {
             throw IllegalArgumentException("k2wasm component WIT path does not exist: ${witPath.absolutePath}")
         }
-        val resolvedAdapters = request.adapters.map { (moduleName, file) ->
+        val resolvedAdapters = request.adapters.map { [moduleName, file] ->
             if (!file.isFile) {
                 throw IllegalArgumentException("k2wasm component adapter does not exist: ${file.absolutePath}")
             }

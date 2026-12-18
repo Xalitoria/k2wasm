@@ -41,8 +41,8 @@ public data class WasmFinalizationResult(
         result = 31 * result + sha256Hex.hashCode()
         result = 31 * result + prunedDeadInitStringTable.hashCode()
         result = 31 * result + ranPostPruneCleanup.hashCode()
-        result = 31 * result + (startConversionResult?.hashCode() ?: 0)
-        result = 31 * result + (ensureInitializeResult?.hashCode() ?: 0)
+        result = 31 * result + startConversionResult.hashCode()
+        result = 31 * result + ensureInitializeResult.hashCode()
         return result
     }
 }
@@ -142,7 +142,7 @@ public object WasmOptimizationRunner {
             current = WasmStripper.stripCustomSections(current, preserveNames = config.preserveCustomSections)
         }
 
-        for ((index, pass) in config.extraPasses.withIndex()) {
+        for ([index, pass] in config.extraPasses.withIndex()) {
             current = pass.transform(current)
             try {
                 WasmSectionScanner.validateCoreModuleFraming(current)

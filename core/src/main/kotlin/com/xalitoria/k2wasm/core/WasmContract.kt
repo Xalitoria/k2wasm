@@ -131,8 +131,8 @@ public data class WasmContract(
             val existing = updated.allowedImports["wasi_snapshot_preview1"].orEmpty()
             val merged = existing + SAFE_WASI_PREVIEW1_FUNCTIONS
             if (merged.size > existing.size && "wasi_snapshot_preview1" !in updated.allowedImportModules) {
-                val safeWasiSignatures = SAFE_WASI_PREVIEW1_SIGNATURES.mapKeys { (name, _) ->
-                    "wasi_snapshot_preview1.$name"
+                val safeWasiSignatures = SAFE_WASI_PREVIEW1_SIGNATURES.mapKeys {
+                    "wasi_snapshot_preview1.${it.key}"
                 }
                 updated = updated.copy(
                     allowedImports = updated.allowedImports + ("wasi_snapshot_preview1" to merged),
@@ -202,7 +202,7 @@ public data class WasmContract(
 
         val exportsByName = stats.exports.associateBy { it.name }
         val reportedMissingExports = mutableSetOf<String>()
-        for ((exportName, requiredKind) in requiredExports) {
+        for ([exportName, requiredKind] in requiredExports) {
             val found = exportsByName[exportName]
             if (found == null) {
                 val expectedSig = requiredExportSignatures[exportName]
@@ -216,7 +216,7 @@ public data class WasmContract(
                 )
             }
         }
-        for ((exportName, expectedSignature) in requiredExportSignatures) {
+        for ([exportName, expectedSignature] in requiredExportSignatures) {
             val found = exportsByName[exportName]
             if (found == null) {
                 if (exportName !in reportedMissingExports) {
@@ -307,14 +307,12 @@ public data class WasmContract(
             }
         }
         maxInitialMemoryPages?.let { limit ->
-            for (mem in stats.memories) {
-                if (mem.minPages > limit) {
-                    error(
-                        "MAX_INITIAL_MEMORY_EXCEEDED",
-                        "Memory #${mem.index} requests ${mem.minPages} initial pages (${mem.minPages * 64} KiB), " +
-                            "exceeding budget of $limit pages.",
-                    )
-                }
+            for ((index, minPages) in stats.memories) {
+                if (minPages <= limit) continue
+                error(
+                    "MAX_INITIAL_MEMORY_EXCEEDED",
+                    "Memory #$index requests $minPages initial pages (${minPages * 64} KiB), exceeding budget of $limit pages.",
+                )
             }
         }
 

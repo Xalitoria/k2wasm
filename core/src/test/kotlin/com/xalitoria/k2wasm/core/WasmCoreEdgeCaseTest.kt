@@ -167,7 +167,7 @@ class WasmCoreEdgeCaseTest {
         val clean = base()
         assertFalse(clean.contentEquals(WasmStripper.pruneDeadInitStringTable(clean)), "Expected clean dead loader to prune")
 
-        for (case in listOf(
+        for ([label, wasm] in listOf(
             "exportStart" to base(exportStart = true),
             "twoDataSegments" to base(twoDataSegments = true),
             "activeData" to base(activeData = true),
@@ -178,8 +178,8 @@ class WasmCoreEdgeCaseTest {
             "elementHasOpcode" to base(elementHasOpcode = true),
         )) {
             assertTrue(
-                case.second.contentEquals(WasmStripper.pruneDeadInitStringTable(case.second)),
-                "Case '${case.first}' must NOT be pruned",
+                wasm.contentEquals(WasmStripper.pruneDeadInitStringTable(wasm)),
+                "Case '$label' must NOT be pruned",
             )
         }
     }
@@ -423,7 +423,7 @@ class WasmCoreEdgeCaseTest {
             forbidCustomSections = true,
             maxCompressedBytes = 100,
         )
-        val (relaxed, notes) = noWasi.relaxedForDebug()
+        val [relaxed, notes] = noWasi.relaxedForDebug()
         assertFalse("wasi_snapshot_preview1" in relaxed.allowedImports)
         assertEquals(mapOf("env.ping" to "() -> i32"), relaxed.expectedImportSignatures)
         assertTrue("forbidCustomSections" in notes)
@@ -440,7 +440,7 @@ class WasmCoreEdgeCaseTest {
                 "wasi_snapshot_preview1.sched_yield" to "() -> ()",
             ),
         )
-        val (relaxedWasi, wasiNotes) = allowWasi.relaxedForDebug()
+        val [relaxedWasi, wasiNotes] = allowWasi.relaxedForDebug()
         assertTrue("safe-wasi-imports (un-DCE'd dev stdlib)" in wasiNotes)
         assertEquals("(i32, i32) -> i32", relaxedWasi.expectedImportSignatures["wasi_snapshot_preview1.random_get"])
         assertEquals("() -> ()", relaxedWasi.expectedImportSignatures["wasi_snapshot_preview1.sched_yield"])
@@ -448,7 +448,7 @@ class WasmCoreEdgeCaseTest {
     }
 
     @Test
-    fun `WasmContract verifies expectedImportSignatures on present imports and ignores unused entries`(): Unit {
+    fun `WasmContract verifies expectedImportSignatures on present imports and ignores unused entries`() {
         val wasm = module {
             // Type 0: (i32, i64) -> i32
             section(1, 1, 0x60, 2, 0x7F, 0x7E, 1, 0x7F)
@@ -477,7 +477,7 @@ class WasmCoreEdgeCaseTest {
     }
 
     @Test
-    fun `ChasmVerifier records outbound host calls, captures memory slices, and enforces expectations`(): Unit {
+    fun `ChasmVerifier records outbound host calls, captures memory slices, and enforces expectations`() {
         // Imports:
         //   0: env.write(ptr: i32, len: i32) -> i32
         //   1: env.notify(a: i32, b: i64, c: f32, d: f64) -> ()
@@ -592,7 +592,7 @@ class WasmCoreEdgeCaseTest {
     }
 
     @Test
-    fun `ChasmVerifier supports per-argument wildcards and rejects negative or non-i32 stub parameter indices`(): Unit {
+    fun `ChasmVerifier supports per-argument wildcards and rejects negative or non-i32 stub parameter indices`() {
         assertFailsWith<IllegalArgumentException> { ExpectedHostCall("env.x", ptrParamIndex = -1, lenParamIndex = 0) }
         assertFailsWith<IllegalArgumentException> { ExpectedHostCall("env.x", ptrParamIndex = 0, lenParamIndex = -2) }
         assertFailsWith<IllegalArgumentException> { HostCallMemoryCapture("env.x", ptrParamIndex = -1, lenParamIndex = 0) }
@@ -722,7 +722,7 @@ class WasmCoreEdgeCaseTest {
     }
 
     @Test
-    fun `WASMTIME disables stack-switching by default and supports per-proposal overrides and wildcard custom sections`(): Unit {
+    fun `WASMTIME disables stack-switching by default and supports per-proposal overrides and wildcard custom sections`() {
         assertEquals(WasmRuntimeTarget.WASMTIME, WasmRuntimeTarget.parse("wasmtime-50"))
         assertFalse(WasmRuntimeTarget.WASMTIME.supportsStackSwitching)
 
@@ -773,7 +773,7 @@ class WasmCoreEdgeCaseTest {
     }
 
     @Test
-    fun `WasmBinaryInspector detects and inspects Component Model binaries and ComponentPipeline builds wasm-tools args`(): Unit {
+    fun `WasmBinaryInspector detects and inspects Component Model binaries and ComponentPipeline builds wasm-tools args`() {
         val core = module {
             section(1, 1, 0x60, 0, 0)
             section(2, 1, *name("wasi_snapshot_preview1"), *name("random_get"), 0x00, 0)

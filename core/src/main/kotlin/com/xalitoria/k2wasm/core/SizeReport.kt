@@ -206,22 +206,22 @@ public object SizeReport {
         }
         if (optimizedStats.exports.isNotEmpty()) {
             appendLine("  Exports (${optimizedStats.exports.size}):")
-            for (exp in optimizedStats.exports.sortedBy { it.name }) {
-                appendLine("    ${exp.kind.label} ${exp.name} : ${exp.signature}")
+            for ((name, kind, signature) in optimizedStats.exports.sortedBy { it.name }) {
+                appendLine("    ${kind.label} $name : $signature")
             }
         }
         val largest = optimizedStats.largestFunctions(topFunctionsLimit)
         if (largest.isNotEmpty()) {
             appendLine("  Top ${largest.size} largest functions:")
-            for (fn in largest) {
-                val label = fn.name ?: "func[${fn.functionIndex}]"
-                appendLine(String.format(Locale.US, "    %10s  %s", formatBytes(fn.bodyBytes), label))
+            for ((functionIndex, name, bodyBytes) in largest) {
+                val label = name ?: "func[$functionIndex]"
+                appendLine(String.format(Locale.US, "    %10s  %s", formatBytes(bodyBytes), label))
             }
         }
         if (topIrDeclarations.isNotEmpty()) {
             appendLine("  Top ${topIrDeclarations.size} Kotlin IR declarations (pre-Wasm):")
-            for (decl in topIrDeclarations) {
-                appendLine(String.format(Locale.US, "    %10d IR  %s", decl.irBytes, decl.name))
+            for ((name, irBytes) in topIrDeclarations) {
+                appendLine(String.format(Locale.US, "    %10d IR  %s", irBytes, name))
             }
         }
         if (capabilityAudit != null && (capabilityAudit.usedCapabilities.isNotEmpty() || capabilityAudit.declaredCapabilities.isNotEmpty())) {
@@ -323,31 +323,28 @@ public object SizeReport {
             // Sum duplicate custom-section names (valid in WebAssembly) instead of overwriting.
             sections[name] = (sections[name] ?: 0) + total
         }
+        fun recordSignature(obj: Map<String, Any?>, key: String, names: MutableSet<String>, signatures: MutableMap<String, String>) {
+            names.add(key)
+            val kind = obj["kind"]?.toString().orEmpty()
+            val sig = obj["signature"]?.toString().orEmpty()
+            if (kind.isNotEmpty() || sig.isNotEmpty()) {
+                signatures[key] = if (kind.isNotEmpty()) "$kind : $sig" else sig
+            }
+        }
         val imports = sortedSetOf<String>()
         val importSignatures = LinkedHashMap<String, String>()
         for (entry in (root["imports"] as? List<Any?>).orEmpty()) {
             val obj = entry as? Map<String, Any?> ?: continue
             val mod = obj["module"]?.toString() ?: continue
             val name = obj["name"]?.toString() ?: continue
-            val qualified = "$mod.$name"
-            imports.add(qualified)
-            val kind = obj["kind"]?.toString().orEmpty()
-            val sig = obj["signature"]?.toString().orEmpty()
-            if (kind.isNotEmpty() || sig.isNotEmpty()) {
-                importSignatures[qualified] = if (kind.isNotEmpty()) "$kind : $sig" else sig
-            }
+            recordSignature(obj, "$mod.$name", imports, importSignatures)
         }
         val exports = sortedSetOf<String>()
         val exportSignatures = LinkedHashMap<String, String>()
         for (entry in (root["exports"] as? List<Any?>).orEmpty()) {
             val obj = entry as? Map<String, Any?> ?: continue
             val name = obj["name"]?.toString() ?: continue
-            exports.add(name)
-            val kind = obj["kind"]?.toString().orEmpty()
-            val sig = obj["signature"]?.toString().orEmpty()
-            if (kind.isNotEmpty() || sig.isNotEmpty()) {
-                exportSignatures[name] = if (kind.isNotEmpty()) "$kind : $sig" else sig
-            }
+            recordSignature(obj, name, exports, exportSignatures)
         }
         return ReportSnapshot(
             moduleName = moduleName,
@@ -379,18 +376,18 @@ public object SizeReport {
             )
         }.filter { it.deltaBytes != 0 }.sortedByDescending { kotlin.math.abs(it.deltaBytes) }
 
-        val commonImports = (baseline.imports intersect current.imports).sorted()
-        val changedImports = commonImports.mapNotNull { name ->
-            val before = baseline.importSignatures[name]
-            val after = current.importSignatures[name]
+        fun diffSignatures(
+            beforeNames: Set<String>,
+            afterNames: Set<String>,
+            beforeSigs: Map<String, String>,
+            afterSigs: Map<String, String>,
+        ): List<String> = (beforeNames intersect afterNames).sorted().mapNotNull { name ->
+            val before = beforeSigs[name]
+            val after = afterSigs[name]
             if (before != null && after != null && before != after) "$name ($before -> $after)" else null
         }
-        val commonExports = (baseline.exports intersect current.exports).sorted()
-        val changedExports = commonExports.mapNotNull { name ->
-            val before = baseline.exportSignatures[name]
-            val after = current.exportSignatures[name]
-            if (before != null && after != null && before != after) "$name ($before -> $after)" else null
-        }
+        val changedImports = diffSignatures(baseline.imports, current.imports, baseline.importSignatures, current.importSignatures)
+        val changedExports = diffSignatures(baseline.exports, current.exports, baseline.exportSignatures, current.exportSignatures)
 
         val warnings = buildList {
             if (baseline.profileName.isNotEmpty() && current.profileName.isNotEmpty() &&

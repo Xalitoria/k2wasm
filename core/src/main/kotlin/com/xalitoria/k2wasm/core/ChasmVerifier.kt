@@ -231,7 +231,7 @@ public data class ExpectedHostCall(
 
     override fun hashCode(): Int {
         var result = qualifiedImportName.hashCode()
-        result = 31 * result + (expectedArgs?.hashCode() ?: 0)
+        result = 31 * result + expectedArgs.hashCode()
         result = 31 * result + (expectedCount ?: 0)
         result = 31 * result + (ptrParamIndex ?: 0)
         result = 31 * result + (lenParamIndex ?: 0)
@@ -643,8 +643,7 @@ public object ChasmVerifier {
             override fun write(offset: Int, bytes: ByteArray): Boolean {
                 if (offset < 0 || bytes.size > MAX_MEMORY_READ_BYTES) return false
                 val mem = memoryHolder[0] ?: return false
-                if (bytes.isEmpty()) return true
-                return writeBytes(store, mem, offset, bytes) is ChasmResult.Success
+                return bytes.isEmpty() || writeBytes(store, mem, offset, bytes) is ChasmResult.Success
             }
         }
 
@@ -675,7 +674,9 @@ public object ChasmVerifier {
         fun add(name: String, ptrIdx: Int, lenIdx: Int) {
             captures.getOrPut(name) { LinkedHashSet() }.add(ptrIdx to lenIdx)
         }
-        for (cap in request.memoryCaptures) add(cap.qualifiedImportName, cap.ptrParamIndex, cap.lenParamIndex)
+        for ((qualifiedImportName, ptrParamIndex, lenParamIndex) in request.memoryCaptures) {
+            add(qualifiedImportName, ptrParamIndex, lenParamIndex)
+        }
         for (exp in request.expectedHostCalls) {
             if (exp.ptrParamIndex != null && exp.lenParamIndex != null) add(exp.qualifiedImportName, exp.ptrParamIndex, exp.lenParamIndex)
         }
@@ -684,7 +685,7 @@ public object ChasmVerifier {
                 if (exp.ptrParamIndex != null && exp.lenParamIndex != null) add(exp.qualifiedImportName, exp.ptrParamIndex, exp.lenParamIndex)
             }
         }
-        return captures.mapValues { (_, set) -> set.toList() }
+        return captures.mapValues { it.value.toList() }
     }
 
     private fun bindAllImports(validated: Module, state: VerificationState) {
@@ -714,7 +715,7 @@ public object ChasmVerifier {
             val signatureText = WasmBinaryInspector.formatFunctionType(fnType)
             val slicesToCapture = capturesByImport[qualified].orEmpty()
             var captureInvalid = false
-            for ((ptrIdx, lenIdx) in slicesToCapture) {
+            for ([ptrIdx, lenIdx] in slicesToCapture) {
                 if (!paramTypes.isI32At(ptrIdx) || !paramTypes.isI32At(lenIdx)) {
                     state.errors.add(
                         "Memory capture for import '$qualified' requires i32 parameter indices ($ptrIdx, $lenIdx), " +
@@ -840,17 +841,22 @@ public object ChasmVerifier {
         request: ChasmVerificationRequest,
     ): String? {
         val first = (resultTypes.firstOrNull() as? ValueType.Number)?.numberType
-        return when {
-            qualified in request.mockVoidImports ->
+        return when (qualified) {
+            in request.mockVoidImports ->
                 if (resultTypes.isEmpty()) null else "mockVoid configured for '$qualified', but signature is '$signatureText'."
-            qualified in request.mockI32Returns ->
+
+            in request.mockI32Returns ->
                 if (first == NumberType.I32) null else "mockI32 configured for '$qualified', but signature is '$signatureText'."
-            qualified in request.mockI64Returns ->
+
+            in request.mockI64Returns ->
                 if (first == NumberType.I64) null else "mockI64 configured for '$qualified', but signature is '$signatureText'."
-            qualified in request.mockF32Returns ->
+
+            in request.mockF32Returns ->
                 if (first == NumberType.F32) null else "mockF32 configured for '$qualified', but signature is '$signatureText'."
-            qualified in request.mockF64Returns ->
+
+            in request.mockF64Returns ->
                 if (first == NumberType.F64) null else "mockF64 configured for '$qualified', but signature is '$signatureText'."
+
             else -> null
         }
     }
@@ -954,7 +960,7 @@ public object ChasmVerifier {
                 )
             }
             is ChasmResult.Error -> {
-                val (exhausted, hostFailure, trap) = classifyExecutionError(callResult.error)
+                val (fuelExhausted, isHostFailure, isTrap) = classifyExecutionError(callResult.error)
                 SmokeCallOutcome(
                     exportName = exportName,
                     ok = false,
@@ -963,9 +969,9 @@ public object ChasmVerifier {
                     durationMicros = elapsedMicros,
                     recordedCalls = perCallLog.toList(),
                     error = callResult.error.error,
-                    fuelExhausted = exhausted,
-                    isTrap = trap,
-                    isHostFailure = hostFailure,
+                    fuelExhausted = fuelExhausted,
+                    isTrap = isTrap,
+                    isHostFailure = isHostFailure,
                 )
             }
         }
@@ -1218,7 +1224,7 @@ public object ChasmVerifier {
             emptyList()
         } else {
             buildList {
-                for ((ptrIdx, lenIdx) in slicesToCapture) {
+                for ([ptrIdx, lenIdx] in slicesToCapture) {
                     if (paramTypes.isI32At(ptrIdx) && paramTypes.isI32At(lenIdx)) {
                         val ptr = params.readI32(ptrIdx)
                         val len = params.readI32(lenIdx)
@@ -1443,7 +1449,7 @@ public object ChasmVerifier {
                     results.writeI32(0, 8) // EBADF
                     return@HostFunction
                 }
-                if (iovsLen < 0 || iovsLen > MAX_FD_WRITE_IOVS) {
+                if (iovsLen !in 0..MAX_FD_WRITE_IOVS) {
                     results.writeI32(0, 28) // EINVAL
                     return@HostFunction
                 }
@@ -1489,7 +1495,7 @@ public object ChasmVerifier {
                     results.writeI32(0, 21)
                     return@HostFunction
                 }
-                if (text != null && text.isNotEmpty()) {
+                if (!text.isNullOrEmpty()) {
                     for (line in text.toString().replace("\r\n", "\n").split('\n')) {
                         if (line.isNotEmpty() && target.size < MAX_CAPTURED_OUTPUT_LINES) target.add(line)
                     }

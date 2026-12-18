@@ -87,7 +87,7 @@ internal class ByteReader(
     val limit: Int = bytes.size,
 ) {
     init {
-        require(position >= 0 && limit >= position && limit <= bytes.size) {
+        require(position in 0..limit && limit <= bytes.size) {
             "Invalid ByteReader bounds: position=$position, limit=$limit, size=${bytes.size}"
         }
     }
@@ -251,28 +251,7 @@ internal class ByteReader(
         position += len
     }
 
-    fun readHeapType(): String {
-        val raw = readSleb33()
-        return if (raw >= 0) {
-            "\$$raw"
-        } else {
-            when ((raw and 0x7FL).toInt()) {
-                0x70 -> "func"
-                0x6F -> "extern"
-                0x6E -> "any"
-                0x6D -> "eq"
-                0x6C -> "i31"
-                0x6B -> "struct"
-                0x6A -> "array"
-                0x69 -> "exn"
-                0x71 -> "none"
-                0x72 -> "noextern"
-                0x73 -> "nofunc"
-                0x74 -> "noexn"
-                else -> "heap#${(raw and 0x7FL).toString(16)}"
-            }
-        }
-    }
+    fun readHeapType(): String = formatHeapTypeRaw(readSleb33())
 
     fun readValType(
         onSimd: (() -> Unit)? = null,
@@ -298,15 +277,12 @@ internal class ByteReader(
         return formatTypeTag(tag, isTableElem = isTableElem, onFeature = onFeature, simdAggregateTypes = simdAggregateTypes, onHeapTypeIndex = onHeapTypeIndex)
     }
 
-    fun readStorageType(onSimd: (() -> Unit)? = null): String {
-        val tag = readU8()
-        return when (tag) {
-            0x78 -> "i8"
-            0x77 -> "i16"
-            else -> {
-                if (tag == 0x7B) onSimd?.invoke()
-                formatTypeTag(tag)
-            }
+    fun readStorageType(onSimd: (() -> Unit)? = null): String = when (val tag = readU8()) {
+        0x78 -> "i8"
+        0x77 -> "i16"
+        else -> {
+            if (tag == 0x7B) onSimd?.invoke()
+            formatTypeTag(tag)
         }
     }
 
@@ -505,9 +481,9 @@ internal object WasmSectionScanner {
             ((wasmBytes[7].toInt() and 0xFF) shl 24)
         val version = versionWord and 0xFFFF
         val layer = (versionWord ushr 16) and 0xFFFF
-        return when {
-            layer == 0 && version == CORE_MODULE_VERSION -> WasmBinaryFormat.CORE_MODULE
-            layer == COMPONENT_LAYER && version == COMPONENT_VERSION -> WasmBinaryFormat.COMPONENT
+        return when (layer) {
+            0 if version == CORE_MODULE_VERSION -> WasmBinaryFormat.CORE_MODULE
+            COMPONENT_LAYER if version == COMPONENT_VERSION -> WasmBinaryFormat.COMPONENT
             else -> throw MalformedWasmException(4, "Unsupported Wasm binary version $versionWord (expected 1)")
         }
     }
@@ -771,37 +747,28 @@ internal object WasmSectionScanner {
             }
             when (compForm) {
                 0x60 -> {
-                    val pCount = reader.readUleb32NonNegative("param count")
-                    requireCountFits(pCount, 1, "param count")
-                    val params = ArrayList<String>(minOf(pCount, reader.remaining))
-                    var p = 0
-                    while (p < pCount) {
-                        params.add(
-                            reader.readValType(
-                                onSimd = { hasSimd = true },
-                                onFeature = { detectedFeatures.add(it) },
-                                onHeapTypeIndex = { referencedFuncHeapTypes.add(it) },
-                            ),
-                        )
-                        p++
+                    fun readValTypeList(label: String): List<String> {
+                        val count = reader.readUleb32NonNegative(label)
+                        requireCountFits(count, 1, label)
+                        val list = ArrayList<String>(minOf(count, reader.remaining))
+                        var idx = 0
+                        while (idx < count) {
+                            list.add(
+                                reader.readValType(
+                                    onSimd = { hasSimd = true },
+                                    onFeature = { detectedFeatures.add(it) },
+                                    onHeapTypeIndex = { referencedFuncHeapTypes.add(it) },
+                                ),
+                            )
+                            idx++
+                        }
+                        return list
                     }
-                    val rCount = reader.readUleb32NonNegative("result count")
-                    requireCountFits(rCount, 1, "result count")
-                    val results = ArrayList<String>(minOf(rCount, reader.remaining))
-                    var r = 0
-                    while (r < rCount) {
-                        results.add(
-                            reader.readValType(
-                                onSimd = { hasSimd = true },
-                                onFeature = { detectedFeatures.add(it) },
-                                onHeapTypeIndex = { referencedFuncHeapTypes.add(it) },
-                            ),
-                        )
-                        r++
-                    }
-                    if (rCount > 1) detectedFeatures.add("multivalue")
+                    val params = readValTypeList("param count")
+                    val results = readValTypeList("result count")
+                    if (results.size > 1) detectedFeatures.add("multivalue")
                     funcSigs[typeIndex] = formatFuncSignature(params, results)
-                    if (!inRecGroup && form == 0x60 && pCount == 0 && rCount == 0 && voidVoid == null) {
+                    if (!inRecGroup && form == 0x60 && params.isEmpty() && results.isEmpty() && voidVoid == null) {
                         voidVoid = typeIndex
                     }
                 }
@@ -1484,19 +1451,12 @@ internal object WasmSectionScanner {
         features: MutableSet<String>?,
         simdAggregateTypes: Set<Int> = emptySet(),
     ) {
-        val peek = reader.peekU8()
-        when {
-            peek == 0x40 -> reader.readU8()
-            peek == 0x63 || peek == 0x64 -> reader.readValType(
+        when (reader.peekU8()) {
+            0x40 -> reader.readU8()
+            in 0x41..0x7F -> reader.readValType(
                 onFeature = features?.let { f -> { f.add(it) } },
                 simdAggregateTypes = simdAggregateTypes,
             )
-            peek in 0x41..0x7F -> {
-                reader.readValType(
-                    onFeature = features?.let { f -> { f.add(it) } },
-                    simdAggregateTypes = simdAggregateTypes,
-                )
-            }
             else -> {
                 val raw = reader.readSleb33()
                 if (raw in 0..Int.MAX_VALUE) {
@@ -1709,15 +1669,5 @@ internal object WasmSectionScanner {
         } while (remaining != 0)
     }
 
-    fun bytesToHexLower(bytes: ByteArray): String {
-        if (bytes.isEmpty()) return ""
-        val hex = "0123456789abcdef"
-        val chars = CharArray(bytes.size * 2)
-        for (i in bytes.indices) {
-            val value = bytes[i].toInt() and 0xFF
-            chars[i * 2] = hex[value ushr 4]
-            chars[i * 2 + 1] = hex[value and 0x0F]
-        }
-        return String(chars)
-    }
+    fun bytesToHexLower(bytes: ByteArray): String = bytes.toHexString()
 }

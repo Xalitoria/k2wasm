@@ -27,10 +27,6 @@ class WasmRobustnessAndExtensibilityTest {
             for (b in body) out.write(b and 0xFF)
         }
 
-        fun raw(vararg bytes: Int) {
-            for (b in bytes) out.write(b and 0xFF)
-        }
-
         fun name(s: String): IntArray {
             val encoded = s.encodeToByteArray()
             return intArrayOf(encoded.size) + encoded.map { it.toInt() and 0xFF }
@@ -871,7 +867,7 @@ class WasmRobustnessAndExtensibilityTest {
                 section(0, *name("name"), 1, 5, 0xFF, 0xFF, 0xFF, 0xFF, 0x07)
             },
         )
-        for ((label, bytes) in cases) {
+        for ([label, bytes] in cases) {
             assertFailsWith<MalformedWasmException>("Expected MalformedWasmException in inspect($label)") {
                 WasmBinaryInspector.inspect(bytes)
             }
@@ -1065,7 +1061,7 @@ class WasmRobustnessAndExtensibilityTest {
                 section(11, 1, 2, 0, 0x41, 0, 0x0B, 2, 0xAA, 0x55)
             },
         )
-        for ((idx, seed) in seeds.withIndex()) {
+        for ([idx, seed] in seeds.withIndex()) {
             assertNull(WasmBinaryInspector.inspect(seed).decodeError, "Fuzz seed #$idx failed to inspect cleanly")
             assertTrue(
                 ChasmVerifier.verify(seed, ChasmVerificationRequest(instantiateModule = false)).ok,
@@ -1085,7 +1081,7 @@ class WasmRobustnessAndExtensibilityTest {
                         val pos = 8 + rng.nextInt(mutated.size - 8)
                         mutated[pos] = 0xFF.toByte()
                     }
-                    3 -> mutated = mutated + ByteArray(rng.nextInt(5)) { rng.nextInt(256).toByte() }
+                    3 -> mutated += ByteArray(rng.nextInt(5)) { rng.nextInt(256).toByte() }
                 }
             }
             try {

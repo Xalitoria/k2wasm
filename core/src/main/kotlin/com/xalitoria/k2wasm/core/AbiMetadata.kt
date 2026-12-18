@@ -92,7 +92,7 @@ public object AbiMetadata {
     private fun mergedImportCapabilities(metadata: SourceAbiMetadata): Map<String, List<String>> =
         metadata.imports
             .groupBy { it.qualifiedName }
-            .mapValues { (_, entries) -> entries.flatMap { it.capabilities }.distinct().sorted() }
+            .mapValues { [_, entries] -> entries.flatMap { it.capabilities }.distinct().sorted() }
 
     public fun audit(metadata: SourceAbiMetadata, stats: WasmModuleStats): CapabilityAudit {
         val capsByQualified = mergedImportCapabilities(metadata)

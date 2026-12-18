@@ -209,7 +209,7 @@ public object WasmStripper {
             return unchanged("Start function body does not match dead array.new_data + drop pattern.")
         }
 
-        for ((idx, range) in bodyRanges.withIndex()) {
+        for ([idx, range] in bodyRanges.withIndex()) {
             if (idx == startLocalIndex) continue
             if (containsDataSegmentOpcodePrefix(wasmBytes, range.first, range.last + 1)) {
                 return unchanged("Another function body may reference a data segment.")
@@ -228,7 +228,7 @@ public object WasmStripper {
 
         val newCodeBody = ByteArrayOutputStream((codeEnd - codeStart).coerceAtLeast(16))
         newCodeBody.writeUleb32(bodyRanges.size)
-        for ((idx, range) in bodyRanges.withIndex()) {
+        for ([idx, range] in bodyRanges.withIndex()) {
             if (idx == startLocalIndex) {
                 newCodeBody.writeUleb32(2)
                 newCodeBody.write(0x00)

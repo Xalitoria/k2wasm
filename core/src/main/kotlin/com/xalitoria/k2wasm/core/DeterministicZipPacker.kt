@@ -56,7 +56,7 @@ public object DeterministicZipPacker {
      * SHA-256 in a single pass), returning the lowercase hex SHA-256 digest.
      *
      * Entry keys are normalized, checked for post-normalization collisions, and sorted before
-     * writing so the resulting archive is deterministic regardless of input map iteration order or
+     * writing, so the resulting archive is deterministic regardless of input map iteration order or
      * path separator style.
      */
     public fun pack(outputFile: File, entries: Map<String, ByteArray>, compressionLevel: Int = 9): String {
@@ -64,7 +64,7 @@ public object DeterministicZipPacker {
             "ZIP compressionLevel must be in 0..9 (got $compressionLevel)."
         }
         val normalizedEntries = TreeMap<String, ByteArray>()
-        for ((rawPath, data) in entries) {
+        for ([rawPath, data] in entries) {
             val normalized = normalizeEntryPath(rawPath)
             val existing = normalizedEntries.putIfAbsent(normalized, data)
             require(existing == null) {
@@ -81,7 +81,7 @@ public object DeterministicZipPacker {
             DigestOutputStream(Files.newOutputStream(tempPath).buffered(), digest).use { hashedOut ->
                 ZipOutputStream(hashedOut).use { zip ->
                     zip.setLevel(compressionLevel)
-                    for ((normalized, data) in normalizedEntries) {
+                    for ([normalized, data] in normalizedEntries) {
                         val entry = ZipEntry(normalized).apply {
                             timeLocal = FIXED_TIMESTAMP_LOCAL
                         }
@@ -104,9 +104,7 @@ public object DeterministicZipPacker {
             }
             moved = true
         } finally {
-            if (!moved) {
-                Files.deleteIfExists(tempPath)
-            }
+            if (!moved) Files.deleteIfExists(tempPath)
         }
         return WasmSectionScanner.bytesToHexLower(digest.digest())
     }

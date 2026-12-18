@@ -36,7 +36,7 @@ public object ProcessCommandExecutor : CommandExecutor {
                             if (read < 0) break
                             val remaining = MAX_CAPTURED_OUTPUT_CHARS - output.length
                             if (remaining > 0) {
-                                output.append(chunk, 0, minOf(read, remaining))
+                                output.appendRange(chunk, 0, minOf(read, remaining))
                             }
                         }
                     }

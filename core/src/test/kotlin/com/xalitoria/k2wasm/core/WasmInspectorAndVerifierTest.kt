@@ -216,7 +216,7 @@ class WasmInspectorAndVerifierTest {
             requireDocumentedCapabilities = true,
         )
         assertTrue(strictContract.evaluate(rawStats, audit).isNotEmpty())
-        val (debugContract, relaxed) = strictContract.relaxedForDebug()
+        val [debugContract, relaxed] = strictContract.relaxedForDebug()
         assertEquals(emptyList(), debugContract.evaluate(rawStats, audit))
         assertTrue("forbidCustomSections" in relaxed)
         assertTrue("maxRawBytes" in relaxed)
