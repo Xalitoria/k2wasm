@@ -1,13 +1,9 @@
 package com.xalitoria.k2wasm.gradle
 
-import com.xalitoria.k2wasm.core.BloatHintRule
 import com.xalitoria.k2wasm.core.ContractViolation
-import com.xalitoria.k2wasm.core.CustomHostImport
 import com.xalitoria.k2wasm.core.OptimizationProfile
 import com.xalitoria.k2wasm.core.WasmBinaryFormat
 import com.xalitoria.k2wasm.core.WasmBinaryInspector
-import com.xalitoria.k2wasm.core.WasmBinaryPass
-import com.xalitoria.k2wasm.core.WasmContractRule
 import com.xalitoria.k2wasm.core.WasmRuntimeTarget
 import com.xalitoria.k2wasm.gradle.tasks.K2WasmComponentizeTask
 import com.xalitoria.k2wasm.gradle.tasks.K2WasmOptimizeTask
@@ -77,7 +73,7 @@ class K2WasmPluginTest {
     }
 
     @Test
-    fun `supports import signature DSL and outbound smoke call expectations`(): Unit {
+    fun `supports import signature DSL and outbound smoke call expectations`() {
         val project = ProjectBuilder.builder().withName("sig-plugin").build()
         project.pluginManager.apply("com.xalitoria.k2wasm")
         val extension = project.extensions.getByType(K2WasmExtension::class.java)
@@ -124,7 +120,7 @@ class K2WasmPluginTest {
     }
 
     @Test
-    fun `K2WasmVerifyTask skips Chasm on contract violation and marks failed expected-trap line`(): Unit {
+    fun `K2WasmVerifyTask skips Chasm on contract violation and marks failed expected-trap line`() {
         fun buildTrapModule(): ByteArray {
             val out = ByteArrayOutputStream()
             out.write(byteArrayOf(0x00, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00))
@@ -207,7 +203,7 @@ class K2WasmPluginTest {
     }
 
     @Test
-    fun `wasmComponent preset configures defaults and K2WasmComponentizeTask invokes wasm-tools and writes sha256`(): Unit {
+    fun `wasmComponent preset configures defaults and K2WasmComponentizeTask invokes wasm-tools and writes sha256`() {
         val project = ProjectBuilder.builder().withName("comp-plugin").build()
         project.pluginManager.apply("com.xalitoria.k2wasm")
         val extension = project.extensions.getByType(K2WasmExtension::class.java)
@@ -266,24 +262,24 @@ class K2WasmPluginTest {
         val fakeExe = project.file("build/fake-wasm-tools.sh").apply {
             parentFile.mkdirs()
             writeText(
-                """
+                $$"""
                 #!/usr/bin/env bash
                 set -euo pipefail
-                echo "${'$'}*" >> "${logFile.absolutePath}"
-                if [ "${'$'}{FAKE_FAIL:-0}" = "1" ] && [ "${'$'}1" = "component" ] && [ "${'$'}2" = "new" ]; then
+                echo "$*" >> "$${logFile.absolutePath}"
+                if [ "${FAKE_FAIL:-0}" = "1" ] && [ "$1" = "component" ] && [ "$2" = "new" ]; then
                   echo "simulated adapter failure" >&2
                   exit 2
                 fi
                 out=""
                 prev=""
-                for arg in "${'$'}@"; do
-                  if [ "${'$'}prev" = "-o" ]; then out="${'$'}arg"; fi
-                  prev="${'$'}arg"
+                for arg in "$@"; do
+                  if [ "$prev" = "-o" ]; then out="$arg"; fi
+                  prev="$arg"
                 done
-                if [ "${'$'}1" = "component" ] && [ "${'$'}2" = "embed" ]; then
-                  printf '\x00asm\x01\x00\x00\x00' > "${'$'}out"
-                elif [ "${'$'}1" = "component" ] && [ "${'$'}2" = "new" ]; then
-                  printf '\x00asm\x0d\x00\x01\x00\x01\x08\x00asm\x01\x00\x00\x00' > "${'$'}out"
+                if [ "$1" = "component" ] && [ "$2" = "embed" ]; then
+                  printf '\x00asm\x01\x00\x00\x00' > "$out"
+                elif [ "$1" = "component" ] && [ "$2" = "new" ]; then
+                  printf '\x00asm\x0d\x00\x01\x00\x01\x08\x00asm\x01\x00\x00\x00' > "$out"
                 fi
                 """.trimIndent() + "\n",
             )
@@ -466,10 +462,10 @@ class K2WasmPluginTest {
         ext.wasmOptExecutable.set("tools/wasm-opt")
         ext.contract.requireExport("foo", "any")
         ext.contract.requiredExports.put("bar", "any")
-        ext.binaryPass(WasmBinaryPass { it })
-        ext.bloatHintRule(BloatHintRule { _, _, _, _ -> listOf("hint") })
-        ext.contract.rule(WasmContractRule { listOf(ContractViolation("X", "msg")) })
-        ext.verify.hostImport("env.f", CustomHostImport { _, _ -> emptyList() })
+        ext.binaryPass { it }
+        ext.bloatHintRule { _, _, _, _ -> listOf("hint") }
+        ext.contract.rule { listOf(ContractViolation("X", "msg")) }
+        ext.verify.hostImport("env.f") { _, _ -> emptyList() }
         ext.verify.failOnUnusedMocks.set(true)
         ext.contract.allowIncompleteFeatureScan.set(true)
 
@@ -532,21 +528,21 @@ class K2WasmPluginTest {
         assertEquals("server", unsetFinalExt.effectiveTargetName.get())
 
         // Relative File arguments in bundle.include and component.adapt resolve against projectDir, not JVM CWD.
-        blankExt.bundle.include(java.io.File("manifest.toml"))
-        blankExt.component.adapt(java.io.File("adapter.wasm"))
-        blankExt.component.adapt("wasi", java.io.File("wasi.wasm"))
-        assertEquals(java.io.File(blankTargetProj.projectDir, "manifest.toml").absolutePath, blankExt.bundle.sources.get().single().sourcePath)
+        blankExt.bundle.include(File("manifest.toml"))
+        blankExt.component.adapt(File("adapter.wasm"))
+        blankExt.component.adapt("wasi", File("wasi.wasm"))
+        assertEquals(File(blankTargetProj.projectDir, "manifest.toml").absolutePath, blankExt.bundle.sources.get().single().sourcePath)
         assertEquals(
             listOf(
-                java.io.File(blankTargetProj.projectDir, "adapter.wasm").absolutePath,
-                java.io.File(blankTargetProj.projectDir, "wasi.wasm").absolutePath,
+                File(blankTargetProj.projectDir, "adapter.wasm").absolutePath,
+                File(blankTargetProj.projectDir, "wasi.wasm").absolutePath,
             ),
             blankExt.component.adapters.get().map { it.adapterPath },
         )
 
         // Custom profile spec propagates useTrapsInsteadOfExceptions to k2wasmReport.
         blankExt.customProfileSpec.set(
-            com.xalitoria.k2wasm.core.OptimizationProfile.BALANCED.toSpec().copy(
+            OptimizationProfile.BALANCED.toSpec().copy(
                 cliName = "custom-traps",
                 useTrapsInsteadOfExceptions = true,
             ),

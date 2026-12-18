@@ -1,18 +1,20 @@
 package com.xalitoria.k2wasm.gradle.tasks
 
 import com.xalitoria.k2wasm.core.AbiMetadata
+import com.xalitoria.k2wasm.core.BloatHintRule
 import com.xalitoria.k2wasm.core.SizeReport
 import com.xalitoria.k2wasm.core.WasmBinaryInspector
 import org.gradle.api.DefaultTask
-import org.gradle.api.GradleException
 import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.RegularFileProperty
+import org.gradle.api.provider.ListProperty
 import org.gradle.api.provider.Property
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputDirectory
 import org.gradle.api.tasks.InputFile
 import org.gradle.api.tasks.InputFiles
+import org.gradle.api.tasks.Internal
 import org.gradle.api.tasks.Optional
 import org.gradle.api.tasks.OutputFile
 import org.gradle.api.tasks.PathSensitive
@@ -77,8 +79,8 @@ public abstract class K2WasmReportTask : DefaultTask() {
     @get:Optional
     public abstract val trapsInsteadOfExceptions: Property<Boolean>
 
-    @get:org.gradle.api.tasks.Internal
-    public abstract val extraBloatHintRules: org.gradle.api.provider.ListProperty<com.xalitoria.k2wasm.core.BloatHintRule>
+    @get:Internal
+    public abstract val extraBloatHintRules: ListProperty<BloatHintRule>
 
     /** Input count tracking `0 ↔ N` changes on [extraBloatHintRules] so removing all rules invalidates stale outputs. */
     @get:Input

@@ -2,7 +2,6 @@ package com.xalitoria.k2wasm.gradle
 
 import com.xalitoria.k2wasm.core.BinaryenPipeline
 import com.xalitoria.k2wasm.core.ComponentPipeline
-import com.xalitoria.k2wasm.core.OptimizationProfile
 import com.xalitoria.k2wasm.core.ResolvedOptimizationSettings
 import com.xalitoria.k2wasm.core.WasmEntityKind
 import com.xalitoria.k2wasm.core.WasmFeatureNames
@@ -236,7 +235,7 @@ public class K2WasmPlugin : KotlinCompilerPluginSupportPlugin {
                 task.allowedCustomSections.set(
                     extension.contract.allowedCustomSections
                         .zip(componentEnabled) { user, isComp -> user to isComp }
-                        .zip(preserveComponentTypes) { (user, isComp), preserve ->
+                        .zip(preserveComponentTypes) { [user, isComp], preserve ->
                             if (isComp && preserve) user + "component-type:*" else user
                         },
                 )
@@ -321,11 +320,10 @@ public class K2WasmPlugin : KotlinCompilerPluginSupportPlugin {
                 val settings = settingsProvider.get()
                 val configuredTargetName = resolveWasiTargetName(kmp, extension)
                 extension.adoptedTargetName.set(configuredTargetName)
-                val existingTarget = kmp.targets.findByName(configuredTargetName)
                 @OptIn(ExperimentalWasmDsl::class)
-                val wasmTarget = when {
-                    existingTarget == null -> kmp.wasmWasi(configuredTargetName)
-                    existingTarget is KotlinJsIrTarget && existingTarget.wasmTargetType == KotlinWasmTargetType.WASI -> existingTarget
+                val wasmTarget = when (val existingTarget = kmp.targets.findByName(configuredTargetName)) {
+                    null -> kmp.wasmWasi(configuredTargetName)
+                    is KotlinJsIrTarget if existingTarget.wasmTargetType == KotlinWasmTargetType.WASI -> existingTarget
                     else -> throw GradleException(
                         "Invalid k2wasm configuration: target '$configuredTargetName' is not a Kotlin/Wasm WASI target " +
                             "(found platformType=${existingTarget.platformType}).",
@@ -599,7 +597,7 @@ public class K2WasmPlugin : KotlinCompilerPluginSupportPlugin {
             for (feature in extension.contract.forbiddenFeatures.get()) {
                 WasmFeatureNames.validate(feature)
             }
-            for ((_, kindRaw) in extension.contract.requiredExports.get()) {
+            for (kindRaw in extension.contract.requiredExports.get().values) {
                 WasmEntityKind.parseOrWildcard(kindRaw)
             }
             extension.contract.maxRawBytes.orNull?.let { require(it >= 0L) { "contract.maxRawBytes must be >= 0 (got $it)." } }

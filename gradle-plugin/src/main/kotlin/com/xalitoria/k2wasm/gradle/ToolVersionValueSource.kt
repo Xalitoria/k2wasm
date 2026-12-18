@@ -35,15 +35,7 @@ internal abstract class ToolVersionValueSource : ValueSource<String, ToolVersion
                     // stream drained to update digest
                 }
             }
-            val bytes = digest.digest()
-            val hex = "0123456789abcdef"
-            val chars = CharArray(bytes.size * 2)
-            for (i in bytes.indices) {
-                val v = bytes[i].toInt() and 0xFF
-                chars[i * 2] = hex[v ushr 4]
-                chars[i * 2 + 1] = hex[v and 0x0F]
-            }
-            String(chars)
+            digest.digest().toHexString()
         } catch (_: Exception) {
             null
         }

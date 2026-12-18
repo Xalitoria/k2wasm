@@ -189,19 +189,19 @@ class K2WasmFunctionalTest {
         // 1c. Component Model build using wasmComponent() preset + fake wasm-tools script.
         val fakeWasmTools = File(workspaceDir, "fake-wasm-tools.sh").apply {
             writeText(
-                """
+                $$"""
                 #!/usr/bin/env bash
                 set -euo pipefail
                 out=""
                 prev=""
-                for arg in "${'$'}@"; do
-                  if [ "${'$'}prev" = "-o" ]; then out="${'$'}arg"; fi
-                  prev="${'$'}arg"
+                for arg in "$@"; do
+                  if [ "$prev" = "-o" ]; then out="$arg"; fi
+                  prev="$arg"
                 done
-                if [ "${'$'}1" = "component" ] && [ "${'$'}2" = "embed" ]; then
-                  cp "${'$'}{@: -3:1}" "${'$'}out"
-                elif [ "${'$'}1" = "component" ] && [ "${'$'}2" = "new" ]; then
-                  printf '\x00asm\x0d\x00\x01\x00\x01\x08\x00asm\x01\x00\x00\x00' > "${'$'}out"
+                if [ "$1" = "component" ] && [ "$2" = "embed" ]; then
+                  cp "${@: -3:1}" "$out"
+                elif [ "$1" = "component" ] && [ "$2" = "new" ]; then
+                  printf '\x00asm\x0d\x00\x01\x00\x01\x08\x00asm\x01\x00\x00\x00' > "$out"
                 fi
                 """.trimIndent() + "\n",
             )
@@ -422,7 +422,7 @@ class K2WasmFunctionalTest {
         // 5b. Additional regression modules: wasmJs coexistence, CLI overrides, @WasmNoAlloc, forbidApi, overloads.
         writeModule(
             name = "ok-coexist-wasmjs",
-            buildKts = """
+            buildKts = $$"""
                 plugins { id("com.xalitoria.k2wasm") }
                 kotlin {
                     wasmJs { nodejs() }
@@ -442,11 +442,11 @@ class K2WasmFunctionalTest {
                     val opt = k2wasm.effectiveWasmOptExecutable
                     val tools = k2wasm.component.effectiveWasmToolsExecutable
                     doLast {
-                        println("EFF_SYM=${'$'}{sym.get()}")
-                        println("EFF_BASE=${'$'}{base.get().asFile.name}")
-                        println("EFF_WT=${'$'}{wt.get()}")
-                        println("EFF_OPT=${'$'}{opt.orNull}")
-                        println("EFF_TOOLS=${'$'}{tools.get()}")
+                        println("EFF_SYM=${sym.get()}")
+                        println("EFF_BASE=${base.get().asFile.name}")
+                        println("EFF_WT=${wt.get()}")
+                        println("EFF_OPT=${opt.orNull}")
+                        println("EFF_TOOLS=${tools.get()}")
                     }
                 }
             """.trimIndent(),
@@ -466,7 +466,7 @@ class K2WasmFunctionalTest {
         File(workspaceDir, "ok-custom-target/build.gradle.kts").apply {
             parentFile.mkdirs()
             writeText(
-                """
+                $$"""
                 plugins { id("com.xalitoria.k2wasm") }
                 kotlin {
                     @OptIn(org.jetbrains.kotlin.gradle.ExperimentalWasmDsl::class)
@@ -489,8 +489,8 @@ class K2WasmFunctionalTest {
                     val names = provider { kotlin.targets.map { it.name }.sorted() }
                     val effTarget = k2wasm.effectiveTargetName
                     doLast {
-                        println("TARGETS=${'$'}{names.get()}")
-                        println("EFF_TARGET_NAME=${'$'}{effTarget.get()}")
+                        println("TARGETS=${names.get()}")
+                        println("EFF_TARGET_NAME=${effTarget.get()}")
                     }
                 }
                 """.trimIndent() + "\n",
@@ -518,7 +518,7 @@ class K2WasmFunctionalTest {
         File(workspaceDir, "ok-cli-target/build.gradle.kts").apply {
             parentFile.mkdirs()
             writeText(
-                """
+                $$"""
                 plugins { id("com.xalitoria.k2wasm") }
                 k2wasm {
                     targetName.set("dslTarget")
@@ -527,8 +527,8 @@ class K2WasmFunctionalTest {
                     val names = provider { kotlin.targets.map { it.name }.sorted() }
                     val effTarget = k2wasm.effectiveTargetName
                     doLast {
-                        println("TARGETS=${'$'}{names.get()}")
-                        println("EFF_TARGET_NAME=${'$'}{effTarget.get()}")
+                        println("TARGETS=${names.get()}")
+                        println("EFF_TARGET_NAME=${effTarget.get()}")
                     }
                 }
                 """.trimIndent() + "\n",
@@ -538,14 +538,14 @@ class K2WasmFunctionalTest {
         // DSL extension seams (binaryPass, contract.rule, verify.hostImport, bloatHintRule) + customProfileSpec overridden by CLI.
         writeModule(
             name = "ok-dsl-hooks",
-            buildKts = """
+            buildKts = $$"""
                 import com.xalitoria.k2wasm.core.OptimizationProfile
                 import com.xalitoria.k2wasm.core.WasmValue
                 plugins { id("com.xalitoria.k2wasm") }
                 k2wasm {
                     customProfileSpec.set(OptimizationProfile.TINY.toSpec().copy(cliName = "custom-tiny"))
                     binaryPass { bytes ->
-                        println("BINARY_PASS_RAN=${'$'}{bytes.size}")
+                        println("BINARY_PASS_RAN=${bytes.size}")
                         bytes
                     }
                     bloatHintRule { _, _, _, _ -> listOf("DSL_CUSTOM_HINT") }
@@ -652,7 +652,7 @@ class K2WasmFunctionalTest {
         )
 
         // Lazy precondition message lambda must be allowed under @WasmNoAlloc in BOTH debug and tiny.
-        for ((modName, prof) in listOf("ok-noalloc-debug" to "debug", "ok-noalloc-tiny" to "tiny")) {
+        for ([modName, prof] in listOf("ok-noalloc-debug" to "debug", "ok-noalloc-tiny" to "tiny")) {
             writeModule(
                 name = modName,
                 buildKts = """
@@ -662,7 +662,7 @@ class K2WasmFunctionalTest {
                         ir { noAllocMode("error") }
                     }
                 """.trimIndent(),
-                sourceKt = """
+                sourceKt = $$"""
                     package noallocok
                     import com.xalitoria.k2wasm.runtime.WasmNoAlloc
                     import kotlin.wasm.WasmExport
@@ -670,7 +670,7 @@ class K2WasmFunctionalTest {
                     @WasmNoAlloc
                     @WasmExport("checked")
                     fun checked(x: Int): Int {
-                        require(x >= 0) { "negative value: ${'$'}x" }
+                        require(x >= 0) { "negative value: $x" }
                         return x
                     }
                 """.trimIndent(),

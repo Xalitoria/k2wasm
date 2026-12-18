@@ -1705,7 +1705,7 @@ class K2WasmConversionSuiteTest {
                 "t11-conservative-gc" to listOf("-W", "gc,exceptions,function-references"),
                 "t12-no-binaryen" to listOf("-W", "gc,exceptions,function-references,tail-call"),
             )
-            for ((mod, flags) in modules) {
+            for ([mod, flags] in modules) {
                 val wasm = File(workspaceDir, "$mod/build/k2wasm/$mod.wasm")
                 assertWasmtimeCompiles(wasmtime, wasm, flags)
             }
@@ -1813,7 +1813,7 @@ class K2WasmConversionSuiteTest {
             ":neg-unbound-import:k2wasmVerify" to "Unbound host import 'env.missing'",
             ":neg-forbid-bundle:k2wasmPack" to "assets/forbidden/nope.txt",
         )
-        for ((taskPath, expectedMessage) in expectedTasks) {
+        for ([taskPath, expectedMessage] in expectedTasks) {
             val task = assertNotNull(result.task(taskPath), "Missing task $taskPath in output:\n${result.output}")
             assertEquals(TaskOutcome.FAILED, task.outcome, "Expected $taskPath to fail")
             assertTrue(
@@ -1826,7 +1826,7 @@ class K2WasmConversionSuiteTest {
     private fun assertWasmtimeCompiles(wasmtime: File, wasmFile: File, extraFlags: List<String>) {
         val out = Files.createTempFile("k2wasm-wt-", ".cwasm").toFile()
         try {
-            val (code, text) = runProcess(
+            val [code, text] = runProcess(
                 listOf(wasmtime.absolutePath, "compile") + extraFlags + listOf(wasmFile.absolutePath, "-o", out.absolutePath),
             )
             assertEquals(0, code, "Wasmtime compile failed for ${wasmFile.name} (flags=$extraFlags):\n$text")
@@ -1846,7 +1846,6 @@ class K2WasmConversionSuiteTest {
         if (!dir.isDirectory) return null
         return dir.walkTopDown()
             .filter { it.isFile && it.name == "wasmtime" && it.canExecute() }
-            .sortedByDescending { it.parentFile.name }
-            .firstOrNull()
+            .maxByOrNull { it.parentFile.name }
     }
 }

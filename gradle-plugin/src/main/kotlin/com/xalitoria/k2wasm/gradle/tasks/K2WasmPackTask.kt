@@ -96,12 +96,12 @@ public abstract class K2WasmPackTask : DefaultTask() {
             putUnique(abiDescriptorEntryName.get(), abiFile.readBytes(), abiFile.name)
         }
 
-        for (source in sources.get()) {
-            val file = File(source.sourcePath)
+        for ((sourcePath, archivePrefix) in sources.get()) {
+            val file = File(sourcePath)
             if (!file.exists()) {
                 throw GradleException("k2wasm bundle source does not exist: ${file.absolutePath}")
             }
-            val normalizedPrefix = source.archivePrefix.takeIf { it.isNotEmpty() }?.let { raw ->
+            val normalizedPrefix = archivePrefix.takeIf { it.isNotEmpty() }?.let { raw ->
                 try {
                     DeterministicZipPacker.normalizePrefix(raw)
                 } catch (e: IllegalArgumentException) {
@@ -132,8 +132,8 @@ public abstract class K2WasmPackTask : DefaultTask() {
             }
         }
         for (archivePath in entries.keys) {
-            val matched = forbidden.firstOrNull { (_, norm) ->
-                DeterministicZipPacker.matchesForbiddenPrefix(archivePath, norm)
+            val matched = forbidden.firstOrNull {
+                DeterministicZipPacker.matchesForbiddenPrefix(archivePath, it.second)
             }
             if (matched != null) {
                 throw GradleException("k2wasm bundle entry '$archivePath' matches forbidden prefix '${matched.first}'.")

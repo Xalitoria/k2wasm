@@ -97,13 +97,13 @@ public abstract class K2WasmExtension @Inject constructor(
     internal val cliRuntimeTarget: Provider<WasmRuntimeTarget> =
         providers.gradleProperty("k2wasm.target").map(WasmRuntimeTarget::parse)
     internal val cliTargetName: Provider<String> =
-        providers.gradleProperty("k2wasm.targetName").map { it.trim() }.filter { it.isNotEmpty() }
+        providers.gradleProperty("k2wasm.targetName").trimmedNonEmpty()
     private val cliSymbolMap: Provider<Boolean> =
         providers.gradleProperty("k2wasm.symbolMap").map { parseGradleBooleanProperty("k2wasm.symbolMap", it) }
     private val cliBaseline: Provider<RegularFile> =
         providers.gradleProperty("k2wasm.baseline").map { projectDir.file(it) }
     private val cliWasmOpt: Provider<String> =
-        providers.gradleProperty("k2wasm.wasmOpt").map { it.trim() }.filter { it.isNotEmpty() }
+        providers.gradleProperty("k2wasm.wasmOpt").trimmedNonEmpty()
     private val cliWasmtime: Provider<Boolean> =
         providers.gradleProperty("k2wasm.wasmtime").map { parseGradleBooleanProperty("k2wasm.wasmtime", it) }
 
@@ -127,7 +127,7 @@ public abstract class K2WasmExtension @Inject constructor(
      * before project evaluation. Blank CLI/DSL values are ignored.
      */
     public val effectiveTargetName: Provider<String> = cliTargetName
-        .orElse(targetName.map { it.trim() }.filter { it.isNotEmpty() })
+        .orElse(targetName.trimmedNonEmpty())
         .orElse(adoptedTargetName)
         .orElse("wasmWasi")
 
@@ -618,7 +618,7 @@ public abstract class ContractExtension @Inject constructor(objects: ObjectFacto
     /** Restricts imports from [moduleName] to [signaturesByName] keys and pins each import's exact formatted signature. */
     public fun allowImports(moduleName: String, signaturesByName: Map<String, String>) {
         allowImports(moduleName, *signaturesByName.keys.toTypedArray())
-        for ((entityName, signature) in signaturesByName) {
+        for ([entityName, signature] in signaturesByName) {
             expectImportSignature(moduleName, entityName, signature)
         }
     }
@@ -1071,7 +1071,7 @@ public abstract class ComponentExtension @Inject constructor(
     providers: ProviderFactory,
 ) {
     private val cliWasmTools: Provider<String> =
-        providers.gradleProperty("k2wasm.wasmTools").map { it.trim() }.filter { it.isNotEmpty() }
+        providers.gradleProperty("k2wasm.wasmTools").trimmedNonEmpty()
 
     /** Enables the `k2wasmComponentize` task (default `false`). */
     public val enabled: Property<Boolean> = objects.property(Boolean::class.java).convention(false)
@@ -1223,3 +1223,7 @@ public abstract class ComponentExtension @Inject constructor(
         trackedAdapterFiles.from(fileProvider)
     }
 }
+
+// Provider.filter is Gradle's @Incubating replacement for returning null from Provider.map.
+@Suppress("UnstableApiUsage")
+private fun Provider<String>.trimmedNonEmpty(): Provider<String> = map { it.trim() }.filter { it.isNotEmpty() }

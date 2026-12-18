@@ -224,8 +224,8 @@ public abstract class K2WasmVerifyTask : DefaultTask() {
                 expectedImportSignatures = expectedImportSignatures.get(),
                 forbiddenImportModules = forbiddenImportModules.get(),
                 forbiddenImports = forbiddenImports.get(),
-                requiredExports = requiredExports.get().mapValues { (_, v) ->
-                    WasmEntityKind.parseOrWildcard(v)
+                requiredExports = requiredExports.get().mapValues {
+                    WasmEntityKind.parseOrWildcard(it.value)
                 },
                 requiredExportSignatures = requiredExportSignatures.get(),
                 requireMemoryExport = requireMemoryExport.get(),
@@ -248,7 +248,7 @@ public abstract class K2WasmVerifyTask : DefaultTask() {
             throw GradleException("Invalid k2wasm contract configuration: ${e.message}", e)
         }
         val isDebug = debugProfile.orNull ?: profileName.get().equals("debug", ignoreCase = true)
-        val (contract, relaxedInDebug) = if (isDebug && !strictInDebug.get()) {
+        val [contract, relaxedInDebug] = if (isDebug && !strictInDebug.get()) {
             baseContract.relaxedForDebug()
         } else {
             baseContract to emptyList()
