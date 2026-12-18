@@ -1,0 +1,14 @@
+version: 2
+updates:
+  - package-ecosystem: gradle
+    directory: /
+    schedule:
+      interval: weekly
+    ignore:
+      # Kotlin compiler-plugin and runtime APIs are lockstep-pinned; bump manually using the upgrade checklist.
+      - dependency-name: "org.jetbrains.kotlin:*"
+      - dependency-name: "org.jetbrains.kotlin.*"
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: monthly

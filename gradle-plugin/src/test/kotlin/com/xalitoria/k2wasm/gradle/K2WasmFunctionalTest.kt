@@ -827,33 +827,37 @@ class K2WasmFunctionalTest {
 
     @Test
     fun `builds pure-MVP strict reactor, bundles abi json, and runs baseline diff`() {
-        val result = runner(
-            ":ok-reactor:k2wasmBuild",
-            ":ok-reactor:k2wasmSaveBaseline",
-            ":ok-reactor:k2wasmDiff",
-            ":ok-outbound:k2wasmVerify",
-            ":ok-component:k2wasmBuild",
-        ).build()
+        val isWindows = System.getProperty("os.name").lowercase().contains("windows")
+        val tasks = buildList {
+            add(":ok-reactor:k2wasmBuild")
+            add(":ok-reactor:k2wasmSaveBaseline")
+            add(":ok-reactor:k2wasmDiff")
+            add(":ok-outbound:k2wasmVerify")
+            if (!isWindows) add(":ok-component:k2wasmBuild")
+        }
+        val result = runner(*tasks.toTypedArray()).build()
         assertEquals(TaskOutcome.SUCCESS, result.task(":ok-reactor:k2wasmVerify")?.outcome)
         assertEquals(TaskOutcome.SUCCESS, result.task(":ok-outbound:k2wasmVerify")?.outcome)
-        assertEquals(TaskOutcome.SUCCESS, result.task(":ok-component:k2wasmComponentize")?.outcome)
-        assertEquals(TaskOutcome.SUCCESS, result.task(":ok-component:k2wasmPack")?.outcome)
-        val compReport = File(workspaceDir, "ok-component/build/k2wasm/ok-component-report.txt").readText()
-        assertTrue(!compReport.contains("leave dropComponentModelExports = true"), compReport)
-        val addonZip = File(workspaceDir, "ok-component/build/dist/ok.addon")
-        assertTrue(addonZip.isFile)
-        ZipFile(addonZip).use { archive ->
-            val packedBytes = archive.getInputStream(archive.getEntry("addon.wasm")).readBytes()
-            // Verify k2wasmPack packed the component binary (\0asm\x0d\x00\x01\x00), not the core module.
-            assertEquals(0x0D.toByte(), packedBytes[4])
-            assertEquals(0x01.toByte(), packedBytes[6])
-            val compAbi = archive.getInputStream(archive.getEntry("abi.json")).bufferedReader().readText()
-            val expectedSha = java.security.MessageDigest.getInstance("SHA-256")
-                .digest(packedBytes)
-                .joinToString("") { "%02x".format(it) }
-            assertTrue(compAbi.contains("\"format\": \"component\""), compAbi)
-            assertTrue(compAbi.contains("\"sha256\": \"$expectedSha\""), compAbi)
-            assertTrue(compAbi.contains("\"coreModule\":"), compAbi)
+        if (!isWindows) {
+            assertEquals(TaskOutcome.SUCCESS, result.task(":ok-component:k2wasmComponentize")?.outcome)
+            assertEquals(TaskOutcome.SUCCESS, result.task(":ok-component:k2wasmPack")?.outcome)
+            val compReport = File(workspaceDir, "ok-component/build/k2wasm/ok-component-report.txt").readText()
+            assertTrue(!compReport.contains("leave dropComponentModelExports = true"), compReport)
+            val addonZip = File(workspaceDir, "ok-component/build/dist/ok.addon")
+            assertTrue(addonZip.isFile)
+            ZipFile(addonZip).use { archive ->
+                val packedBytes = archive.getInputStream(archive.getEntry("addon.wasm")).readBytes()
+                // Verify k2wasmPack packed the component binary (\0asm\x0d\x00\x01\x00), not the core module.
+                assertEquals(0x0D.toByte(), packedBytes[4])
+                assertEquals(0x01.toByte(), packedBytes[6])
+                val compAbi = archive.getInputStream(archive.getEntry("abi.json")).bufferedReader().readText()
+                val expectedSha = java.security.MessageDigest.getInstance("SHA-256")
+                    .digest(packedBytes)
+                    .toHexString()
+                assertTrue(compAbi.contains("\"format\": \"component\""), compAbi)
+                assertTrue(compAbi.contains("\"sha256\": \"$expectedSha\""), compAbi)
+                assertTrue(compAbi.contains("\"coreModule\":"), compAbi)
+            }
         }
         assertTrue(result.output.contains("Features:  mvp"), "Expected pure MVP features:\n${result.output}")
         assertTrue(result.output.contains("Capabilities (used): rng-seed"), "Expected capability summary:\n${result.output}")

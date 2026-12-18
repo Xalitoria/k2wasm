@@ -1,0 +1,105 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    name: Linux (checkAll)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Run all module checks, ABI checks, and samples
+        run: ./gradlew checkAll --console=plain
+
+      - name: Upload test reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-reports-linux
+          path: '**/build/reports/tests/**'
+          if-no-files-found: ignore
+          retention-days: 7
+
+  runtime-apple:
+    name: macOS (Apple runtime targets)
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Test macosArm64 and compile iOS runtime targets
+        run: >-
+          ./gradlew
+          :k2wasm-runtime:macosArm64Test
+          :k2wasm-runtime:compileKotlinIosArm64
+          :k2wasm-runtime:compileKotlinIosSimulatorArm64
+          :k2wasm-runtime:compileKotlinIosX64
+          --console=plain
+
+      - name: Upload test reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-reports-macos
+          path: runtime/build/reports/tests/**
+          if-no-files-found: ignore
+          retention-days: 7
+
+  runtime-windows:
+    name: Windows (mingwX64, core, compiler-plugin)
+    runs-on: windows-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+
+      - uses: gradle/actions/setup-gradle@v6
+
+      - name: Test mingwX64 runtime, core, and compiler plugin
+        shell: bash
+        run: >-
+          ./gradlew
+          :k2wasm-runtime:mingwX64Test
+          :k2wasm-core:test
+          :k2wasm-compiler-plugin:test
+          --console=plain
+
+      - name: Upload test reports on failure
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: test-reports-windows
+          path: '**/build/reports/tests/**'
+          if-no-files-found: ignore
+          retention-days: 7
