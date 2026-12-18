@@ -140,9 +140,9 @@ internal class K2WasmIrTransformer(
 
         if (config.stripPreconditionMessages && calleeFqName != null) {
             val regularParams = callee.parameters.filter { it.kind == IrParameterKind.Regular }
-            val keptArgIndex = when {
-                calleeFqName == "kotlin.error" && regularParams.size == 1 -> -1
-                calleeFqName in PreconditionRewriter.LAZY_PRECONDITION_CALLS && regularParams.size in 1..2 ->
+            val keptArgIndex = when (calleeFqName) {
+                "kotlin.error" if regularParams.size == 1 -> -1
+                in PreconditionRewriter.LAZY_PRECONDITION_CALLS if regularParams.size in 1..2 ->
                     regularParams[0].indexInParameters
                 else -> Int.MIN_VALUE
             }

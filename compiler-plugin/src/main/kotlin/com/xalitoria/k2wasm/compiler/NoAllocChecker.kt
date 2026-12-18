@@ -1,10 +1,7 @@
-@file:OptIn(UnsafeDuringIrConstructionAPI::class)
-
 package com.xalitoria.k2wasm.compiler
 
 import org.jetbrains.kotlin.ir.declarations.IrDeclarationWithName
 import org.jetbrains.kotlin.ir.declarations.IrFunction
-import org.jetbrains.kotlin.ir.symbols.UnsafeDuringIrConstructionAPI
 import org.jetbrains.kotlin.ir.types.isString
 import org.jetbrains.kotlin.ir.util.hasAnnotation
 
@@ -23,10 +20,8 @@ internal class NoAllocChecker(rawAllocatingPrefixes: List<String>) {
         return matchesCustomPrefix(fqName)
     }
 
-    fun isMarkedAllocating(declaration: IrDeclarationWithName, fqName: String?): Boolean {
-        if (declaration.hasAnnotation(K2WasmAnnotations.WASM_ALLOCATES)) return true
-        return fqName != null && matchesCustomPrefix(fqName)
-    }
+    fun isMarkedAllocating(declaration: IrDeclarationWithName, fqName: String?): Boolean =
+        declaration.hasAnnotation(K2WasmAnnotations.WASM_ALLOCATES) || fqName != null && matchesCustomPrefix(fqName)
 
     private fun matchesCustomPrefix(fqName: String): Boolean =
         customPrefixes.any { prefix -> fqName == prefix || fqName.startsWith("$prefix.") }

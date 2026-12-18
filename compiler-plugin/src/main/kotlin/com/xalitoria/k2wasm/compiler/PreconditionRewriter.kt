@@ -32,7 +32,7 @@ import org.jetbrains.kotlin.name.Name
 
 /**
  * Rewrites `require`/`check`/`requireNotNull`/`checkNotNull`/`error` and standard single-string
- * exception constructors to direct no-arg throws so Kotlin's stdlib default message strings and
+ * exception constructors to direct no-arg throws, so Kotlin's stdlib default message strings and
  * lazy message lambdas are never referenced.
  */
 internal class PreconditionRewriter(

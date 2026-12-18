@@ -152,13 +152,13 @@ internal object K2WasmMetadataWriter {
         imports: List<ImportMetadataRecord>,
     ): String = buildString {
         appendLine("F\t${quote(sourceFile)}")
-        for (e in exports) {
-            appendLine("E\t${quote(e.exportName)}\t${quote(e.kotlinFqName)}\t${quote(e.signature)}\t${e.noAlloc}\t${e.fuelBudget ?: ""}")
+        for ((exportName, kotlinFqName, signature, noAlloc, fuelBudget) in exports) {
+            appendLine("E\t${quote(exportName)}\t${quote(kotlinFqName)}\t${quote(signature)}\t$noAlloc\t${fuelBudget ?: ""}")
         }
-        for (i in imports) {
-            val caps = i.capabilities.joinToString("\t") { quote(it) }
+        for ((moduleName, importName, kotlinFqName, signature, capabilities) in imports) {
+            val caps = capabilities.joinToString("\t") { quote(it) }
             val capSuffix = if (caps.isEmpty()) "" else "\t$caps"
-            appendLine("I\t${quote(i.moduleName)}\t${quote(i.importName)}\t${quote(i.kotlinFqName)}\t${quote(i.signature)}$capSuffix")
+            appendLine("I\t${quote(moduleName)}\t${quote(importName)}\t${quote(kotlinFqName)}\t${quote(signature)}$capSuffix")
         }
     }
 
