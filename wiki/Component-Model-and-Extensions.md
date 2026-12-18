@@ -1,0 +1,73 @@
+# Component Model and Extensions
+
+This page covers two advanced features: wrapping your module as a **WebAssembly Component** and plugging your own Kotlin code into `k2wasm`'s pipeline.
+
+## WebAssembly Component Model (WIT / WASI Preview 2)
+
+A **WebAssembly Component** is a newer wrapper format (used by hosts like Wasmtime 50+ with WASI Preview 2) that lets different programming languages share typed interfaces described in `.wit` files.
+
+Call `wasmComponent()` and add a `component { ... }` block:
+
+**File:** `build.gradle.kts`
+```kotlin
+k2wasm {
+    moduleName = "my-addon"
+    profile("balanced")       // keeps Kotlin exceptions; use "tiny" for traps (0 exception tags)
+    runtimeTarget("wasmtime") // stack-switching stays off by default; set enableStackSwitching = true if needed
+    wasmComponent()
+
+    component {
+        wit("wit")            // folder or single .wit file (omit if component-type:* is already embedded)
+        world = "my-world"    // optional when the WIT folder has only one world
+        encoding = "utf8"     // utf8 | utf16 | compact-utf16
+        adapt("wasi_snapshot_preview1", "adapters/wasi_snapshot_preview1.reactor.wasm")
+        // Override wasm-tools here or pass -Pk2wasm.wasmTools=/path/to/wasm-tools
+    }
+}
+```
+
+### What `wasmComponent()` Changes Automatically
+
+- Keeps `cabi_realloc` (`dropComponentModelExports = false`).
+- Enables `strictReactor(requireInitialize = true)`.
+- Keeps and allows `component-type:*` custom sections.
+- Hides the `cabi_realloc` bloat hint in `k2wasmReport`.
+- Runs `k2wasmComponentize` (`wasm-tools component embed` -> `component new` -> `validate`) right after `k2wasmOptimize`.
+- Packs the finished component (not the inner core module) inside `k2wasmPack` (`packComponent = true`).
+
+### Requirements & Limits
+
+- **Install `wasm-tools` yourself:** Unlike `wasm-opt`, `k2wasm` does not download `wasm-tools`. Install it with `cargo install wasm-tools` (or pass `-Pk2wasm.wasmTools=/path/to/wasm-tools`).
+- **Host runtime flags:** Tiny scalar modules can shrink to pure MVP, but real Kotlin components using objects, strings, collections, or `cabi_realloc` emit **WasmGC** (and exception handling in `balanced`/`fast`). Enable `gc` (with a collector such as `gc-copying`) and `wasm_exceptions` on Wasmtime unless you built with `tiny`/`ultra-tiny`.
+- **What gets verified:** `k2wasmVerify` (Chasm 2.5.0) validates and smoke-tests the inner **core** `.wasm` module before wrapping. `k2wasmComponentize` then checks the component header/section framing and runs `wasm-tools validate`. (The built-in `WasmBinaryInspector.inspectComponent` reads section headers and counts rather than decoding full WIT types.)
+
+## Custom Gradle DSL Hooks
+
+You can attach your own Kotlin callbacks directly inside `build.gradle.kts` to customize every stage of the pipeline:
+
+| Hook | Backing `k2wasm-core` Type | Runs In |
+|---|---|---|
+| `binaryPass { ... }` | `WasmBinaryPass` | `k2wasmOptimize` (after built-in cleanup) |
+| `contract.rule { ... }` | `WasmContractRule` | `k2wasmVerify` |
+| `verify.hostImport("mod.fn") { args, mem -> ... }` | `CustomHostImport` | `k2wasmVerify` (Chasm runtime) |
+| `bloatHintRule { ... }` | `BloatHintRule` | `k2wasmReport` |
+
+> [!NOTE]
+> **Caching with hooks:** When you do **not** add any hooks, `k2wasmOptimize` and `k2wasmVerify` stay fully build-cache and configuration-cache friendly (`k2wasmReport` stays `@DisableCachingByDefault`). The moment you add a hook, Gradle cannot safely fingerprint arbitrary lambda bytecode, so the affected task automatically disables build-cache, `UP-TO-DATE`, and configuration-cache reuse — and tracks hook counts/keys as task inputs. That guarantees adding, editing, or removing a hook never reuses stale output.
+
+If you need custom logic inside a **cached** build pipeline, write a custom Gradle task backed by `k2wasm-core` directly instead of an inline DSL lambda.
+
+## Using `k2wasm-core` Without Gradle
+
+`com.xalitoria.k2wasm:k2wasm-core` has **no** dependency on Gradle or Kotlin's compiler. You can embed it in your own CLI, server, or build tool to:
+
+- Inspect core `.wasm` modules and component framing (`WasmBinaryInspector`, `WasmSectionScanner`).
+- Run strip passes and custom `WasmBinaryPass` transforms (`WasmStripper`).
+- Resolve profiles and targets programmatically (`OptimizationProfileSpec`, `WasmTargetSpec`, `ResolvedOptimizationSettings.resolve`).
+- Execute the full optimization or component pipeline with a custom `CommandExecutor` (`WasmOptimizationRunner`, `ComponentPipeline.execute`).
+- Evaluate contracts, generate size reports/diffs, write deterministic ZIPs, and run Chasm smoke tests (`WasmContract`, `SizeReport`, `DeterministicZipPacker`, `ChasmVerifier`).
+
+## See Also
+
+- Review all 8 Gradle tasks and versioning rules in [Development and Troubleshooting](Development-and-Troubleshooting).
+- Check contract and Chasm verification defaults in [Safety and Testing](Safety-and-Testing).
