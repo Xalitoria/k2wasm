@@ -22,7 +22,7 @@ All 8 tasks are registered eagerly under the `k2wasm` group so `tasks.named("k2w
 `k2wasm` follows Xalitoria's Semantic Versioning convention:
 
 - **Before `1.0.0` (`0.x.x`):** The project is in active early development (currently `0.1.0`).
-  - **Minor bump** (`0.1.0` -> `0.2.0`): new features **or** breaking changes (renamed DSL options, changed task inputs, updated public APIs, or changed generated file formats). No backwards-compatibility shims are kept during `0.x.x`.
+  - **Minor bump** (`0.1.0` -> `0.2.0`): new features **or** breaking changes (renamed DSL options, changed task inputs, updated public APIs, or changed generated file formats). No backward compatibility shims are kept during `0.x.x`.
   - **Patch bump** (`0.1.0` -> `0.1.1`): bug fixes only.
 - **At `1.0.0` and above:** Updates within the same major version stay backward compatible; a **major** bump is reserved for a rewrite or breaking release.
 - **Pin exact versions:** Always write an exact version like `"0.1.0"` in `build.gradle.kts` — never `+` or `latest`.
@@ -51,9 +51,9 @@ All 8 tasks are registered eagerly under the `k2wasm` group so `tasks.named("k2w
 
 Every published module enables Kotlin's `explicitApi()` and built-in `abiValidation()`. That means public classes and functions must explicitly write `public`, and any intentional change to the public binary API updates the matching `.api` (or `.klib.api`) file.
 
-### Kotlin Upgrade Checklist
+### For `k2wasm` Contributors: Kotlin Upgrade Checklist
 
-When bumping `kotlin` in `gradle/libs.versions.toml` (currently `2.5.0`), re-check these lockstep APIs and flags:
+*(Normal plugin users can skip this section.)* When bumping `kotlin` in `gradle/libs.versions.toml` (currently `2.5.0`), contributors working on `k2wasm` itself should re-check these lockstep APIs and flags:
 
 - `compiler-plugin`: `@OptIn(ExperimentalCompilerApi::class, MessageCollectorAccess::class, UnsafeDuringIrConstructionAPI::class)` K2 IR lowering in `K2WasmIrTransformer` and `PreconditionRewriter`.
 - `runtime`: `@OptIn(ComponentModelInternalApi::class)` call to `kotlin.wasm.unsafe.componentModelRealloc` inside `allocateScratchBuffer` (confirm it still uses the singleton allocator with 8-byte alignment and non-zero addresses).

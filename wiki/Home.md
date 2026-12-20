@@ -1,8 +1,10 @@
 # k2wasm
 
-**k2wasm** is a build tool and helper library for **Kotlin/Wasm** (`wasmWasi`), built on top of official **Kotlin 2.5.0** and **Gradle 9.9.4**.
+**k2wasm** is a build tool and helper library for **Kotlin/Wasm** (`wasmWasi`), built for **Kotlin 2.5.0** and **Gradle 9.9.4**.
 
-If you have never used WebAssembly (`.wasm`) before, think of it as a tiny, fast, sandboxed program format that another app, game, or server can safely load as a plugin. Out of the box, Kotlin/Wasm makes `.wasm` files that are much bigger than a hand-written plugin. `k2wasm` lets you keep writing normal Kotlin — with full IDE help and shared `commonMain` code — while shrinking your output, checking for mistakes as you compile, and running quick tests right inside Gradle.
+New to WebAssembly (`.wasm`)? Think of a `.wasm` file as a tiny, fast, locked-down mini-program that another app, game, or server can safely run as a plugin.
+
+Out of the box, Kotlin/Wasm produces `.wasm` files that are much larger than hand-written plugins. `k2wasm` lets you keep writing normal Kotlin — with full IDE autocomplete and shared `commonMain` code — while automatically shrinking your output, catching mistakes at compile time, and smoke-testing your plugin right inside Gradle.
 
 ## What `k2wasm` Includes
 
@@ -21,7 +23,7 @@ If you have never used WebAssembly (`.wasm`) before, think of it as a tiny, fast
 | **Gradle** | `9.9.4` | Run through the project's wrapper (`./gradlew` or `gradlew.bat`). |
 | **Java (Gradle daemon)** | `25` | Pinned in `gradle/gradle-daemon-jvm.properties`. Compiled jars target **Java 21**. |
 | **Kotlin** | `2.5.0` | Required because the compiler plugin hooks into Kotlin 2.5.0 internals. |
-| **Binaryen (`wasm-opt`)** | *(auto)* | Downloaded automatically by Kotlin/Wasm (133 in Kotlin 2.5.0). |
+| **Binaryen (`wasm-opt`)** | *(auto)* | Downloaded automatically by Kotlin/Wasm (Binaryen version 133 in Kotlin 2.5.0). |
 | **wasm-tools** | *(optional)* | Only needed if you build WebAssembly Components (`cargo install wasm-tools`). |
 
 > [!NOTE]
@@ -104,4 +106,4 @@ If you have never used WebAssembly (`.wasm`) before, think of it as a tiny, fast
 - [`samples/hello-reactor`](https://github.com/Xalitoria/k2wasm/tree/main/samples/hello-reactor) — tiny 164-byte pure-MVP example.
 - [`samples/minekmp-interceptor`](https://github.com/Xalitoria/k2wasm/tree/main/samples/minekmp-interceptor) — fuller example with a 52-byte binary payload, outbound call checks, and `.mkmp` bundling.
 - [CODE_STYLE.md](https://github.com/Xalitoria/k2wasm/blob/main/CODE_STYLE.md) — coding rules for contributors and agents.
-- **GitHub:** [Xalitoria/k2wasm](https://github.com/Xalitoria/k2wasm) ([Issues](https://github.com/Xalitoria/k2wasm/issues), [License](https://github.com/Xalitoria/k2wasm/blob/main/LICENSE))
+- **GitHub:** [Xalitoria/k2wasm](https://github.com/Xalitoria/k2wasm) ([Issues](https://github.com/Xalitoria/k2wasm/issues), [License (MPL-2.0)](https://github.com/Xalitoria/k2wasm/blob/main/LICENSE))

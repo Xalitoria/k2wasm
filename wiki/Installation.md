@@ -124,16 +124,21 @@ my-plugin/
            allowImports("env", "host_version", "log_i32")
            requireDocumentedCapabilities = true
            requireExport("on_enable", signature = "() -> i32")
+           requireExport("add_values", signature = "(i32, i32) -> i32")
        }
 
        verify {
            mockI32("env.host_version", 778)
            smokeCall("on_enable", expectedI32 = 778)
+           smokeCall("add_values", args = listOf(19, 23), expectedI32 = 42)
+           smokeCall("add_values", args = listOf(-2_000_000, 1), expectTrap = true)
        }
    }
    ```
 
-4. **File:** `src/wasmWasiMain/kotlin/HelloReactor.kt`
+4. Copy the starter file (matching [`samples/hello-reactor`](https://github.com/Xalitoria/k2wasm/blob/main/samples/hello-reactor/src/wasmWasiMain/kotlin/HelloReactor.kt)):
+
+   **File:** `src/wasmWasiMain/kotlin/HelloReactor.kt`
    ```kotlin
    package sample.hello
 
@@ -158,6 +163,14 @@ my-plugin/
        val version = hostVersion()
        logI32(version)
        return version
+   }
+
+   @WasmExport("add_values")
+   fun addValues(left: Int, right: Int): Int {
+       require(left >= -1_000_000 && right >= -1_000_000) {
+           "Inputs $left and $right are out of range for addValues"
+       }
+       return left + right
    }
    ```
 

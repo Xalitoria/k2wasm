@@ -6,12 +6,12 @@ Everything in `k2wasm` is configured inside the `k2wasm { ... }` block in `build
 
 A **profile** controls how hard `k2wasm` shrinks or speeds up your `.wasm` file, and whether it keeps normal Kotlin `try`/`catch` exceptions or turns throws into instant **traps** (a safe, immediate stop inside the WebAssembly sandbox, like Rust's `panic = "abort"`).
 
-The default profile is **`tiny`**.
+The default profile is **`tiny`** *(note: the alias `default` selects `balanced`, not the default profile `tiny`)*.
 
 | Profile | Aliases | Best For | Keeps Kotlin Exceptions? | Keeps Debug Info? | Runs `wasm-opt`? |
 |---|---|---|---:|---:|---:|
 | `debug` | `dev` | Fast local coding and readable stack traces | Yes | Yes | No |
-| `balanced` | `default`, `s`, `os` | Production builds that still need `try`/`catch` | Yes | No | Yes (`-Os` / `-Oz`) |
+| `balanced` | `default`, `s`, `os` | Production builds that still need `try`/`catch` | Yes | No | Yes (`-Os` main passes, final `-Oz` polish) |
 | `fast` | `speed`, `o3` | Maximum runtime speed (keeps `try`/`catch`) | Yes | No | Yes (`-O3`) |
 | `tiny` *(default)* | `size`, `small`, `z`, `oz` | Small plugins; throws become traps and `require`/`check` message text is stripped | No (traps) | No | Yes (closed-world `-Oz`) |
 | `ultra-tiny` | `ultratiny`, `min`, `minimal` | Smallest possible file: `tiny` plus dropping Kotlin's extra array bounds wrappers (WebAssembly still traps safely on out-of-bounds access) and running `wasm-opt --converge` | No (traps) | No | Yes (`--converge`) |
@@ -28,10 +28,10 @@ A **runtime target** tells `k2wasm` which WebAssembly features your host engine 
 
 The default runtime target is **`wasm3`**.
 
-| Target | Best For | Tail Calls | SIMD | Memory64 | Threads | Multi-Memory & Extended-Const |
+| Target | Best For | Tail Calls | SIMD | Memory64 | Threads | Multi-Memory and Extended-Const |
 |---|---|---:|---:|---:|---:|---:|
 | `chasm` | Chasm 2.5.0 | Yes | No | No | No | Yes |
-| `wasmtime` | Wasmtime 47+ (stack-switching stays off by default, matching Wasmtime's default config) | Yes | Yes | Yes | Yes | Yes |
+| `wasmtime` | Wasmtime 47+ (tested on Wasmtime 49.0.1; stack-switching stays off by default, matching Wasmtime's defaults) | Yes | Yes | Yes | Yes | Yes |
 | `wasm3` *(default)* | Portable WebAssembly 3.0 engines | Yes | No | No | No | Yes |
 | `conservative-gc` | Older WasmGC engines or strict embedded hosts | No | No | No | No | No |
 
@@ -115,6 +115,8 @@ k2wasm {
 
 ## How `k2wasm` Shrinks Files Safely
 
+`k2wasm` deletes unused code, error text, and extra runtime pieces while keeping your math and safety checks intact. Here is what happens under the hood:
+
 1. **Drops unused `cabi_realloc`:** Kotlin 2.5.0 exports `cabi_realloc` for Component Model builds, which pulls in Kotlin's memory allocator (`FreeListAllocator`), `ArrayList`, and `random_get`. Non-`debug` builds remove it automatically unless you enable `wasmComponent()` or set `dropComponentModelExports = false`.
 2. **True zero-string checks:** In `tiny` and `ultra-tiny`, the compiler plugin rewrites `require`, `check`, `requireNotNull`, `checkNotNull`, and `error` to throw a no-argument exception, so your message text and Kotlin's default messages (like `"Failed requirement."`) are completely gone from the binary.
 3. **Prunes dead startup string loaders:** `WasmStripper.pruneDeadInitStringTable` removes leftover empty `start` string-table loaders only when nothing else reads data segments, then cleans up unused functions and types.
@@ -141,7 +143,7 @@ Measured with **Kotlin 2.5.0**, **Binaryen 133**, and **Chasm 2.5.0**. **Raw** i
 | `k2wasm` `tiny` | **164 B** | **142 B** | **2** | **2 (0 WASI)** | **0** | **`mvp`** | **1 / 1 (`Unreachable`)** |
 | `k2wasm` `ultra-tiny` | **164 B** | **142 B** | **2** | **2 (0 WASI)** | **0** | **`mvp`** | **1 / 1 (`Unreachable`)** |
 
-The 164-byte `hello-reactor.wasm` is pure WebAssembly MVP and ahead-of-time compiles with **Wasmtime 49.0.1** using default flags (13,968 B `.cwasm`, no `-W gc` needed).
+The 164-byte `hello-reactor.wasm` is pure WebAssembly MVP and ahead-of-time compiles on Wasmtime 47+ (tested on **Wasmtime 49.0.1**) using default flags (13,968 B `.cwasm`, no `-W gc` needed).
 
 ### `minekmp-interceptor`
 

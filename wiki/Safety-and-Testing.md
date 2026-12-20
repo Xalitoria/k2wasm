@@ -36,9 +36,9 @@ The `k2wasm-runtime` library gives you four annotations and a fast buffer API fo
 | `@WasmAllocates("reason")` | Marks your own helper as allocating so `@WasmNoAlloc` flags calls to it. |
 | `@WasmCapability("name")` | Documents what permission a `@WasmImport` needs (repeatable). |
 | `@WasmFuelBudget(1_000)` | Sets a maximum instruction count for a `@WasmExport` (must be `> 0`). |
-| `withScratchBuffer(size) { buf -> ... }` | Borrows a temporary byte buffer and releases it when the block ends (checks against use-after-release). |
-| `allocateScratchBuffer(size)` | Reserves one reusable byte buffer for the entire lifetime of the loaded `.wasm` instance (not freed until unload — do not share across overlapping calls). |
-| `ScratchCursor` / `withCursor` | Reads and writes little-endian and big-endian numbers plus unsigned 32-bit LEB128 VarInts without creating extra objects. (`readUtf8` allocates a `String`, so it is flagged inside `@WasmNoAlloc`.) |
+| `withScratchBuffer(size) { buf -> ... }` | Borrows a temporary **linear-memory** byte buffer (shared with the host) and releases it when the block ends (checks against use-after-release). |
+| `allocateScratchBuffer(size)` | Reserves one persistent **linear-memory** byte buffer via `componentModelRealloc` for the lifetime of the loaded `.wasm` instance (not freed until unload — do not share across overlapping calls; pulls in Kotlin's `FreeListAllocator`). |
+| `ScratchCursor` / `withCursor` | Reads and writes little-endian and big-endian numbers plus compact variable-length numbers (unsigned 32-bit LEB128) without creating extra objects. (`readUtf8` allocates a `String`, so it is flagged inside `@WasmNoAlloc`.) |
 
 ## Contracts (`contract { ... }`)
 
@@ -48,7 +48,7 @@ A **contract** is a checklist of rules your finished `.wasm` file must obey.
 ```kotlin
 k2wasm {
     contract {
-        allowSafeWasiPreview1() // Pins all 18 standard WASI Preview 1 signatures
+        allowSafeWasiPreview1() // Pins the 18 safe WASI Preview 1 signatures (out of ~45 total WASI Preview 1 functions)
         allowImports(
             "env",
             mapOf(

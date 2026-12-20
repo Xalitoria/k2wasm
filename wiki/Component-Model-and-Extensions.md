@@ -4,7 +4,7 @@ This page covers two advanced features: wrapping your module as a **WebAssembly 
 
 ## WebAssembly Component Model (WIT / WASI Preview 2)
 
-A **WebAssembly Component** is a newer wrapper format (used by hosts like Wasmtime 50+ with WASI Preview 2) that lets different programming languages share typed interfaces described in `.wit` files.
+A **WebAssembly Component** is a newer wrapper format (used by WASI Preview 2 hosts like Wasmtime 47+, tested on Wasmtime 49.0.1) that lets different programming languages share typed interfaces described in `.wit` files.
 
 Call `wasmComponent()` and add a `component { ... }` block:
 
@@ -35,7 +35,7 @@ k2wasm {
 - Runs `k2wasmComponentize` (`wasm-tools component embed` -> `component new` -> `validate`) right after `k2wasmOptimize`.
 - Packs the finished component (not the inner core module) inside `k2wasmPack` (`packComponent = true`).
 
-### Requirements & Limits
+### Requirements and Limits
 
 - **Install `wasm-tools` yourself:** Unlike `wasm-opt`, `k2wasm` does not download `wasm-tools`. Install it with `cargo install wasm-tools` (or pass `-Pk2wasm.wasmTools=/path/to/wasm-tools`).
 - **Host runtime flags:** Tiny scalar modules can shrink to pure MVP, but real Kotlin components using objects, strings, collections, or `cabi_realloc` emit **WasmGC** (and exception handling in `balanced`/`fast`). Enable `gc` (with a collector such as `gc-copying`) and `wasm_exceptions` on Wasmtime unless you built with `tiny`/`ultra-tiny`.
@@ -53,7 +53,9 @@ You can attach your own Kotlin callbacks directly inside `build.gradle.kts` to c
 | `bloatHintRule { ... }` | `BloatHintRule` | `k2wasmReport` |
 
 > [!NOTE]
-> **Caching with hooks:** When you do **not** add any hooks, `k2wasmOptimize` and `k2wasmVerify` stay fully build-cache and configuration-cache friendly (`k2wasmReport` stays `@DisableCachingByDefault`). The moment you add a hook, Gradle cannot safely fingerprint arbitrary lambda bytecode, so the affected task automatically disables build-cache, `UP-TO-DATE`, and configuration-cache reuse — and tracks hook counts/keys as task inputs. That guarantees adding, editing, or removing a hook never reuses stale output.
+> **Caching with hooks:** In short, Gradle can cache tasks automatically until you pass custom Kotlin lambdas — once you add a hook, `k2wasm` turns off caching on that task so your edits always run fresh.
+>
+> Under the hood: without hooks, `k2wasmOptimize` and `k2wasmVerify` stay fully build-cache and configuration-cache friendly (`k2wasmReport` stays `@DisableCachingByDefault`). Because Gradle cannot safely fingerprint arbitrary lambda bytecode, adding any hook disables build-cache, `UP-TO-DATE`, and configuration-cache reuse on the affected task and tracks hook counts/keys as task inputs. That guarantees adding, editing, or removing a hook never reuses stale output.
 
 If you need custom logic inside a **cached** build pipeline, write a custom Gradle task backed by `k2wasm-core` directly instead of an inline DSL lambda.
 
