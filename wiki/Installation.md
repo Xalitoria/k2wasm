@@ -32,6 +32,13 @@ pluginManagement {
     }
 }
 
+dependencyResolutionManagement {
+    @Suppress("UnstableApiUsage")
+    repositories {
+        mavenCentral()
+    }
+}
+
 includeBuild("../k2wasm")
 
 rootProject.name = "my-plugin"
