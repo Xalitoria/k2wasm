@@ -16,11 +16,50 @@ You do **not** need to install `wasm-opt` (Binaryen) or Wasmtime yourself — Ko
 
 ## Adding `k2wasm` to Your Project
 
-Because `k2wasm` is still on `0.1.0`, it is not hosted on a public Maven repository yet. Pick one of two ways to load it:
+`k2wasm` is published to Xalitoria's public Maven repository at `https://maven.xali.host/releases` (with `-SNAPSHOT` builds on `https://maven.xali.host/snapshots`). For local `k2wasm` development, you can also use a composite build or your local Maven cache.
 
-### Option A: Composite Build (`includeBuild`)
+### Option A: Xalitoria Maven Repository (`maven.xali.host`, Recommended)
 
-Best if you have the `k2wasm` folder cloned right next to your project. Gradle compiles `k2wasm` automatically whenever you build your project.
+Add `https://maven.xali.host/releases` to both `pluginManagement` and `dependencyResolutionManagement`, scoped to `com.xalitoria.k2wasm` so Gradle only asks `maven.xali.host` for `k2wasm` artifacts (the Gradle plugin, plugin marker, core library, compiler plugin, and multiplatform runtime):
+
+**File:** `settings.gradle.kts`
+```kotlin
+pluginManagement {
+    repositories {
+        maven("https://maven.xali.host/releases") {
+            content { includeGroup("com.xalitoria.k2wasm") }
+        }
+        gradlePluginPortal()
+        mavenCentral()
+    }
+}
+
+dependencyResolutionManagement {
+    @Suppress("UnstableApiUsage")
+    repositories {
+        maven("https://maven.xali.host/releases") {
+            content { includeGroup("com.xalitoria.k2wasm") }
+        }
+        mavenCentral()
+    }
+}
+
+rootProject.name = "my-plugin"
+```
+
+**File:** `build.gradle.kts`
+```kotlin
+plugins {
+    id("com.xalitoria.k2wasm") version "0.1.0"
+}
+```
+
+> [!TIP]
+> To test a `-SNAPSHOT` build instead of a release, add `maven("https://maven.xali.host/snapshots") { mavenContent { snapshotsOnly(); includeGroup("com.xalitoria.k2wasm") } }` to both `repositories` blocks.
+
+### Option B: Composite Build (`includeBuild`)
+
+Best if you have the `k2wasm` folder cloned right next to your project and are editing `k2wasm` itself. Gradle compiles `k2wasm` automatically whenever you build your project (omit `version "..."` from `id("com.xalitoria.k2wasm")` when using `includeBuild`).
 
 **File:** `settings.gradle.kts`
 ```kotlin
@@ -44,9 +83,9 @@ includeBuild("../k2wasm")
 rootProject.name = "my-plugin"
 ```
 
-### Option B: Local Maven Cache (`publishToMavenLocal`)
+### Option C: Local Maven Cache (`publishToMavenLocal`)
 
-Best if you want your project to stay completely separate from the `k2wasm` checkout.
+Best if you want to test unpublished local `k2wasm` edits in a separate project without keeping `includeBuild`.
 
 1. First, install `k2wasm` into your computer's local `~/.m2` folder (nothing is uploaded online):
 
@@ -55,7 +94,7 @@ Best if you want your project to stay completely separate from the `k2wasm` chec
    ./gradlew publishToMavenLocal
    ```
 
-2. Then tell your project to look in `mavenLocal()` **only** for `com.xalitoria.k2wasm` (so Gradle stays fast and never pulls unrelated local libraries), and pin the exact version `0.1.0`:
+2. Then tell your project to look in `mavenLocal()` **only** for `com.xalitoria.k2wasm` (before `maven.xali.host` if both are present), and pin the exact version `0.1.0`:
 
    **File:** `settings.gradle.kts`
    ```kotlin
@@ -111,12 +150,12 @@ my-plugin/
    org.gradle.parallel=true
    ```
 
-2. **File:** `settings.gradle.kts` — copy Option A or Option B from above.
+2. **File:** `settings.gradle.kts` — copy Option A (or Option B/C for local development) from above.
 
 3. **File:** `build.gradle.kts`
    ```kotlin
    plugins {
-       id("com.xalitoria.k2wasm")
+       id("com.xalitoria.k2wasm") version "0.1.0"
    }
 
    version = "0.1.0"

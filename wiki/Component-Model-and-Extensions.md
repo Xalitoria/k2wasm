@@ -21,6 +21,11 @@ k2wasm {
         world = "my-world"    // optional when the WIT folder has only one world
         encoding = "utf8"     // utf8 | utf16 | compact-utf16
         adapt("wasi_snapshot_preview1", "adapters/wasi_snapshot_preview1.reactor.wasm")
+        // Optional: generate Kotlin/Wasm Canonical ABI bindings directly from the WIT world
+        generateBindings(
+            packageName = "com.example.addon.bindings",
+            exportImpls = mapOf("api" to "com.example.addon.MyApi"),
+        )
         // Override wasm-tools here or pass -Pk2wasm.wasmTools=/path/to/wasm-tools
     }
 }
@@ -29,11 +34,19 @@ k2wasm {
 ### What `wasmComponent()` Changes Automatically
 
 - Keeps `cabi_realloc` (`dropComponentModelExports = false`).
-- Enables `strictReactor(requireInitialize = true)`.
+- Enables `strictReactor(requireInitialize = true)` (emitting a standalone `() -> ()` trampoline when Binaryen `--closed-world` places Kotlin's `start` function inside a WasmGC `rec` group).
 - Keeps and allows `component-type:*` custom sections.
 - Hides the `cabi_realloc` bloat hint in `k2wasmReport`.
 - Runs `k2wasmComponentize` (`wasm-tools component embed` -> `component new` -> `validate`) right after `k2wasmOptimize`.
 - Packs the finished component (not the inner core module) inside `k2wasmPack` (`packComponent = true`).
+
+### Generating Kotlin WIT Bindings (`k2wasmGenerateWitBindings`)
+
+Set `component.generateBindings(packageName, exportImpls)` to generate Kotlin/Wasm Canonical ABI source files (`Types.kt`, `CabiRuntime.kt`, `Imports.kt`, `Exports.kt`) from your `.wit` file or directory and wire them automatically into `<targetName>Main`:
+
+- **Supported WIT types:** `bool`, `u8`/`u16`/`u32`/`u64`, `s8`/`s16`/`s32`/`s64`, `f32`/`f64`, `char`, `string` (`utf8` / `utf16`), `list<T>` (`ByteArray` for `list<u8>`, `List<T>` otherwise), `option<T>` (`T?` or `WitOption<T>` for nested options), `result<T, E>` (`WitResult<T, E>`), `tuple<...>`, `record`, `enum`, `flags`, `variant`, `type` aliases, `use`, and world `include`. (`resource`, `borrow`/`own`, `future`/`stream`, and `async` fail closed with clear diagnostics.)
+- **Zero extra runtime dependency:** Generated files rely only on Kotlin's standard `kotlin.wasm` / `kotlin.wasm.unsafe` APIs and free incoming guest parameters and outgoing `cabi_post_*` buffers explicitly via `componentModelRealloc`.
+- **Direct export wiring:** Passing `exportImpls = mapOf("views" to "com.example.MyViews")` (or `exportImpl("views", "com.example.MyViews")`) wires `@WasmExport` directly to your implementation so Binaryen `--closed-world` and IR DCE keep it reachable without manual registration.
 
 ### Requirements and Limits
 
@@ -66,10 +79,11 @@ If you need custom logic inside a **cached** build pipeline, write a custom Grad
 - Inspect core `.wasm` modules and component framing (`WasmBinaryInspector`, `WasmSectionScanner`).
 - Run strip passes and custom `WasmBinaryPass` transforms (`WasmStripper`).
 - Resolve profiles and targets programmatically (`OptimizationProfileSpec`, `WasmTargetSpec`, `ResolvedOptimizationSettings.resolve`).
+- Parse WIT definitions and generate Kotlin/Wasm Canonical ABI bindings (`WitParser`, `WitKotlinGenerator`).
 - Execute the full optimization or component pipeline with a custom `CommandExecutor` (`WasmOptimizationRunner`, `ComponentPipeline.execute`).
 - Evaluate contracts, generate size reports/diffs, write deterministic ZIPs, and run Chasm smoke tests (`WasmContract`, `SizeReport`, `DeterministicZipPacker`, `ChasmVerifier`).
 
 ## See Also
 
-- Review all 8 Gradle tasks and versioning rules in [Development and Troubleshooting](Development-and-Troubleshooting).
+- Review all 9 Gradle tasks and versioning rules in [Development and Troubleshooting](Development-and-Troubleshooting).
 - Check contract and Chasm verification defaults in [Safety and Testing](Safety-and-Testing).

@@ -12,7 +12,7 @@
 Read the full guides on the **[Xalitoria Wiki](https://wiki.xalitoria.com/k2wasm/)**, or browse the Markdown sources in [`wiki/`](wiki/):
 
 - [Home](wiki/Home.md) — overview and architecture
-- [Installation](wiki/Installation.md) — composite build (`includeBuild`) and local Maven setup
+- [Installation](wiki/Installation.md) — `maven.xali.host` repository, composite build (`includeBuild`), and local Maven setup
 - [Configuration](wiki/Configuration.md) — profiles (`tiny`, `balanced`, `fast`), WASI allowlists, and runtime targets
 - [Safety and Testing](wiki/Safety-and-Testing.md) — compile-time guards, Wasmtime verification, and reproducible builds
 - [Component Model and Extensions](wiki/Component-Model-and-Extensions.md) — WIT bindings, `wasm-tools`, and host interop
@@ -22,7 +22,7 @@ Read the full guides on the **[Xalitoria Wiki](https://wiki.xalitoria.com/k2wasm
 
 - **Small `.wasm` output:** strips unused code and runs `wasm-opt` presets automatically.
 - **Safety and verification:** blocks disallowed WASI imports and verifies modules in Wasmtime/Chasm before shipping.
-- **Zero-boilerplate Gradle tasks:** applies Kotlin Multiplatform defaults, `k2wasm-runtime`, and 8 built-in verification/packaging tasks.
+- **Zero-boilerplate Gradle tasks:** applies Kotlin Multiplatform defaults, `k2wasm-runtime`, WIT-to-Kotlin Canonical ABI bindings generation, and 9 built-in verification/packaging tasks.
 
 ## Requirements
 
@@ -36,6 +36,7 @@ Read the full guides on the **[Xalitoria Wiki](https://wiki.xalitoria.com/k2wasm
 ```console
 user $ ./gradlew checkAll              # Run unit tests, ABI checks, and both sample projects
 user $ ./gradlew publishToMavenLocal   # Install all modules to local ~/.m2
+user $ ./gradlew publish               # Publish all modules to https://maven.xali.host (requires MAVEN_USER/MAVEN_TOKEN)
 ```
 
 See [`CODE_STYLE.md`](CODE_STYLE.md) for engineering standards.

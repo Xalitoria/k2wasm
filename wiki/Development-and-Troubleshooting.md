@@ -4,11 +4,12 @@ This page lists all Gradle tasks, explains `k2wasm`'s `0.x.x` versioning rules, 
 
 ## Gradle Tasks
 
-All 8 tasks are registered eagerly under the `k2wasm` group so `tasks.named("k2wasm*")` always works inside build scripts:
+All 9 tasks are registered eagerly under the `k2wasm` group so `tasks.named("k2wasm*")` always works inside build scripts:
 
 | Task | What It Does |
 |---|---|
 | `k2wasmBuild` | Runs the full pipeline: build, optimize, verify, report, and (if enabled) pack. |
+| `k2wasmGenerateWitBindings` | Generates Kotlin/Wasm Canonical ABI bindings from the configured WIT world. |
 | `k2wasmOptimize` | Produces the cleaned, stripped, deterministic `.wasm` binary (and `.sha256`). |
 | `k2wasmComponentize` | Wraps the optimized core `.wasm` module into a WebAssembly Component using `wasm-tools`. |
 | `k2wasmReport` | Prints size, section, import/export, and largest-function breakdowns, plus writes JSON and `<module>-abi.json`. |
@@ -44,12 +45,34 @@ All 8 tasks are registered eagerly under the `k2wasm` group so `tasks.named("k2w
 
 # Install all four modules into your local ~/.m2 cache
 ./gradlew publishToMavenLocal
+
+# Check that the current release version is not already on https://maven.xali.host/releases
+./gradlew checkNotPublished
+
+# Publish all four modules (15 Maven coordinates, including all 10 KMP runtime targets) to maven.xali.host
+./gradlew publish
 ```
 
 > [!IMPORTANT]
 > Run `updateKotlinAbi` and `check` as **two separate commands** (`./gradlew updateKotlinAbi && ./gradlew check`), not in a single `./gradlew updateKotlinAbi check` call. Otherwise Gradle can run `checkKotlinAbi` before `updateKotlinAbi` finishes updating the dump files.
 
 Every published module enables Kotlin's `explicitApi()` and built-in `abiValidation()`. That means public classes and functions must explicitly write `public`, and any intentional change to the public binary API updates the matching `.api` (or `.klib.api`) file.
+
+### Publishing to `maven.xali.host`
+
+`build.gradle.kts` configures the `xali` Maven publication repository for all four subprojects (`k2wasm-runtime`, `k2wasm-core`, `k2wasm-compiler-plugin`, and `k2wasm-gradle-plugin` plus its `com.xalitoria.k2wasm.gradle.plugin` marker), with sources jars, deterministic archives, `META-INF/LICENSE`, and full POM metadata:
+
+- **Target repository:** versions ending in `-SNAPSHOT` publish to `https://maven.xali.host/snapshots`; all other versions publish to `https://maven.xali.host/releases`.
+- **Credentials:** read from environment variables first, falling back to Gradle properties:
+
+| Role | Environment Variable | Gradle Property |
+|---|---|---|
+| Username | `MAVEN_USER` | `maven.user` |
+| Password / Token | `MAVEN_TOKEN` | `maven.token` |
+
+- **Overwrite protection (`checkNotPublished`):** before uploading a non-`-SNAPSHOT` version to `xali`, Gradle checks every publication coordinate (`group:artifact:version`) with an uncached HTTP `HEAD` request against `https://maven.xali.host/releases`. All four subprojects complete their check before any module uploads. If any artifact already exists (HTTP `200`) or the check cannot confirm HTTP `404`, the build fails. Pass `-Pxali.overwrite=true` only when you intentionally want to replace an unpublished/unconsumed upload.
+- **Version override (snapshots):** pass `-Pk2wasm.version=0.1.0-SNAPSHOT` to publish a snapshot build without editing `build.gradle.kts`.
+- **Local-only release flow:** publishing is run locally (`./gradlew checkAll && ./gradlew publish`) so Maven credentials stay on your machine and are never stored in GitHub Actions. All 10 Kotlin Multiplatform `k2wasm-runtime` targets cross-compile and publish from Linux in one command.
 
 ### For `k2wasm` Contributors: Kotlin Upgrade Checklist
 
@@ -123,7 +146,7 @@ WasmRuntimeTarget.WASMTIME.toSpec().copy(
 - **Compiler plugin:** Checks run during compilation (IR-only), so IDE squiggles are not shown live while typing; `@WasmNoAlloc` is intra-procedural; `@WasmCapability` scanning covers only the current module.
 - **Single WASI target:** `com.xalitoria.k2wasm` manages one `wasmWasi` target per Gradle project. (You can still keep `wasmJs` or other KMP targets in the same project.)
 - **Windows Component Model tests:** The functional and plugin tests for `k2wasmComponentize` use a small mock bash script and are skipped on Windows; run them on Linux/macOS or test directly against a real `wasm-tools` binary.
-- **Apple KMP runtime targets:** Building `macosArm64` and `ios*` targets of `k2wasm-runtime` requires macOS (Gradle skips them on Linux via `kotlin.native.ignoreDisabledTargets=true`).
+- **Apple KMP runtime targets:** Kotlin 2.5.0 cross-compiles and publishes `macosArm64` and `ios*` `.klib` artifacts of `k2wasm-runtime` on Linux, while linking and running Apple tests (`macosArm64Test`) requires macOS (Gradle skips unsupported host test tasks via `kotlin.native.ignoreDisabledTargets=true`).
 
 ## See Also
 

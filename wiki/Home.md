@@ -13,13 +13,13 @@ Out of the box, Kotlin/Wasm produces `.wasm` files that are much larger than han
 | **Runtime** | `k2wasm-runtime` | Fast, reusable byte buffers (`ScratchBuffer`, `ScratchCursor`) and annotations (`@WasmNoAlloc`, `@WasmAllocates`, `@WasmCapability`, `@WasmFuelBudget`). Works on 10 Kotlin Multiplatform targets (`wasmWasi`, `wasmJs`, `jvm`, `linuxX64`, `linuxArm64`, `macosArm64`, `iosArm64`, `iosSimulatorArm64`, `iosX64`, `mingwX64`). |
 | **Compiler Plugin** | `k2wasm-compiler-plugin` | A Kotlin 2.5.0 plugin that runs on your `wasmWasi` code. It removes bulky error-message text in tiny builds, checks `@WasmNoAlloc` and banned APIs, catches duplicate `@WasmExport` names, warns about misplaced annotations, and saves ABI metadata (a list of your imports and exports). |
 | **Core** | `k2wasm-core` | A standalone library with no Gradle dependency. It inspects and trims `.wasm` files, checks contracts, reads symbol maps, creates size reports and diffs, builds repeatable ZIP bundles, runs `wasm-tools` for components, and tests modules using **Chasm 2.5.0** (a pure-Kotlin WebAssembly 3.0 runtime). |
-| **Gradle Plugin** | `com.xalitoria.k2wasm` (`k2wasm-gradle-plugin`) | Adds the easy `k2wasm { ... }` block (no Kotlin imports needed) and 8 `k2wasm*` Gradle tasks with build-cache and configuration-cache support. |
+| **Gradle Plugin** | `com.xalitoria.k2wasm` (`k2wasm-gradle-plugin`) | Adds the easy `k2wasm { ... }` block (no Kotlin imports needed) and 9 `k2wasm*` Gradle tasks with build-cache and configuration-cache support. |
 
 ## Requirements
 
 | Tool | Version | Notes |
 |---|---|---|
-| **k2wasm** | `0.1.0` | Currently used via Gradle `includeBuild` or `publishToMavenLocal` (not on a public Maven repo yet). |
+| **k2wasm** | `0.1.0` | Published on [`https://maven.xali.host/releases`](https://maven.xali.host/releases) (snapshots on `/snapshots`; also supports `includeBuild` and `publishToMavenLocal`). |
 | **Gradle** | `9.9.4` | Run through the project's wrapper (`./gradlew` or `gradlew.bat`). |
 | **Java (Gradle daemon)** | `25` | Pinned in `gradle/gradle-daemon-jvm.properties`. Compiled jars target **Java 21**. |
 | **Kotlin** | `2.5.0` | Required because the compiler plugin hooks into Kotlin 2.5.0 internals. |
@@ -31,26 +31,37 @@ Out of the box, Kotlin/Wasm produces `.wasm` files that are much larger than han
 
 ## Quick Start
 
-1. Clone `k2wasm` next to your project and include it in Gradle.
+1. Add Xalitoria's Maven repository (`https://maven.xali.host/releases`) in `settings.gradle.kts`, scoped to `com.xalitoria.k2wasm`.
 
    **File:** `settings.gradle.kts`
    ```kotlin
    pluginManagement {
-       includeBuild("../k2wasm")
        repositories {
+           maven("https://maven.xali.host/releases") {
+               content { includeGroup("com.xalitoria.k2wasm") }
+           }
            gradlePluginPortal()
            mavenCentral()
        }
    }
-   includeBuild("../k2wasm")
+
+   dependencyResolutionManagement {
+       @Suppress("UnstableApiUsage")
+       repositories {
+           maven("https://maven.xali.host/releases") {
+               content { includeGroup("com.xalitoria.k2wasm") }
+           }
+           mavenCentral()
+       }
+   }
    ```
 
-2. Apply `com.xalitoria.k2wasm` and pick a build profile and target runtime.
+2. Apply `com.xalitoria.k2wasm` with an exact version and pick a build profile and target runtime.
 
    **File:** `build.gradle.kts`
    ```kotlin
    plugins {
-       id("com.xalitoria.k2wasm")
+       id("com.xalitoria.k2wasm") version "0.1.0"
    }
 
    k2wasm {
@@ -94,11 +105,11 @@ Out of the box, Kotlin/Wasm produces `.wasm` files that are much larger than han
 
 | Page | What It Covers |
 |---|---|
-| [Installation](Installation) | Requirements, using `includeBuild` vs. `publishToMavenLocal`, a complete starter project, `0.x.x` version pinning, and fast JVM tests. |
+| [Installation](Installation) | Requirements, installing from `maven.xali.host` (plus `includeBuild` and `publishToMavenLocal`), a complete starter project, `0.x.x` version pinning, and fast JVM tests. |
 | [Configuration](Configuration) | Build profiles, target runtimes, custom specs, CLI flags (`-Pk2wasm.*`), full size benchmarks, how shrinking stays safe, and ZIP bundling. |
 | [Safety and Testing](Safety-and-Testing) | `@WasmNoAlloc` and other annotations, `ScratchBuffer`, contracts, built-in Chasm smoke tests, mocks, symbol maps, and size diffs. |
 | [Component Model and Extensions](Component-Model-and-Extensions) | Wrapping modules into WebAssembly Components (WIT / WASI Preview 2), custom Gradle DSL hooks, and using `k2wasm-core` without Gradle. |
-| [Development and Troubleshooting](Development-and-Troubleshooting) | All 8 Gradle tasks, `0.x.x` versioning rules, ABI checks, the Kotlin upgrade checklist, and fixes for common errors. |
+| [Development and Troubleshooting](Development-and-Troubleshooting) | All 9 Gradle tasks, `0.x.x` versioning rules, ABI checks, the Kotlin upgrade checklist, and fixes for common errors. |
 
 ## See Also
 
