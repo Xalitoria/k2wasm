@@ -5,8 +5,10 @@ import com.xalitoria.k2wasm.core.ComponentPipeline
 import com.xalitoria.k2wasm.core.ResolvedOptimizationSettings
 import com.xalitoria.k2wasm.core.WasmEntityKind
 import com.xalitoria.k2wasm.core.WasmFeatureNames
+import com.xalitoria.k2wasm.core.WitBindingsConfig
 import com.xalitoria.k2wasm.gradle.tasks.K2WasmComponentizeTask
 import com.xalitoria.k2wasm.gradle.tasks.K2WasmDiffTask
+import com.xalitoria.k2wasm.gradle.tasks.K2WasmGenerateWitBindingsTask
 import com.xalitoria.k2wasm.gradle.tasks.K2WasmOptimizeTask
 import com.xalitoria.k2wasm.gradle.tasks.K2WasmPackTask
 import com.xalitoria.k2wasm.gradle.tasks.K2WasmReportTask
@@ -91,6 +93,7 @@ public class K2WasmPlugin : KotlinCompilerPluginSupportPlugin {
 
             val verifyEnabled = extension.verify.enabled
             val componentEnabled = extension.component.enabled
+            val generateBindingsEnabled = extension.component.generateBindings
             val preserveComponentTypes = extension.component.preserveComponentTypeSections
             val bundleEnabled = extension.bundle.enabled
             val packedAsComponentProvider: Provider<Boolean> =
@@ -110,6 +113,19 @@ public class K2WasmPlugin : KotlinCompilerPluginSupportPlugin {
             }
 
             // Register all tasks eagerly so tasks.named("k2wasm*") works in build script bodies.
+            val generateWitBindingsTask = target.tasks.register("k2wasmGenerateWitBindings", K2WasmGenerateWitBindingsTask::class.java) { task ->
+                task.group = TASK_GROUP
+                task.description = "Generates Kotlin/Wasm Canonical ABI bindings from the configured WIT definition."
+                task.onlyIf { generateBindingsEnabled.get() }
+                task.witDirectory.set(extension.component.witDirectory)
+                task.witFile.set(extension.component.witFile)
+                task.world.set(extension.component.world)
+                task.encoding.set(extension.component.encoding.orElse("utf8"))
+                task.packageName.set(extension.component.bindingsPackage)
+                task.exportImpls.set(extension.component.exportImpls)
+                task.outputDirectory.set(extension.component.bindingsOutputDirectory)
+            }
+
             val optimizeTask = target.tasks.register("k2wasmOptimize", K2WasmOptimizeTask::class.java) { task ->
                 task.group = TASK_GROUP
                 task.description = "Produces the clean, stripped, deterministic .wasm binary for the active k2wasm profile."
@@ -346,6 +362,12 @@ public class K2WasmPlugin : KotlinCompilerPluginSupportPlugin {
 
                 if (extension.addRuntimeDependency.get()) {
                     attachRuntimeDependency(target, kmp, configuredTargetName)
+                }
+
+                if (generateBindingsEnabled.get()) {
+                    kmp.sourceSets.named("${configuredTargetName}Main").configure { ss ->
+                        ss.kotlin.srcDir(generateWitBindingsTask.flatMap { it.outputDirectory })
+                    }
                 }
 
                 val binaryKind = extension.binaryKind.get()
@@ -594,6 +616,26 @@ public class K2WasmPlugin : KotlinCompilerPluginSupportPlugin {
             validateDiagnosticMode("ir.noAllocMode", extension.ir.noAllocMode.get())
             validateDiagnosticMode("ir.forbiddenApiMode", extension.ir.forbiddenApiMode.get())
             extension.component.encoding.orNull?.takeIf { it.isNotBlank() }?.let(ComponentPipeline::normalizeEncoding)
+            if (extension.component.generateBindings.get()) {
+                val hasWitDir = extension.component.witDirectory.isPresent
+                val hasWitFile = extension.component.witFile.isPresent
+                require(hasWitDir || hasWitFile) {
+                    "component.generateBindings = true requires component.wit(...) (either witFile or witDirectory)."
+                }
+                require(!(hasWitDir && hasWitFile)) {
+                    "component.generateBindings cannot set both witDirectory and witFile; choose one."
+                }
+                val pkg = extension.component.bindingsPackage.orNull
+                require(!pkg.isNullOrBlank()) {
+                    "component.generateBindings = true requires component.bindingsPackage (or component.generateBindings(\"com.example.bindings\"))."
+                }
+                WitBindingsConfig(
+                    packageName = pkg,
+                    world = extension.component.world.orNull,
+                    encoding = extension.component.encoding.orNull?.takeIf { it.isNotBlank() } ?: "utf8",
+                    exportImpls = extension.component.exportImpls.get(),
+                )
+            }
             for (feature in extension.contract.forbiddenFeatures.get()) {
                 WasmFeatureNames.validate(feature)
             }

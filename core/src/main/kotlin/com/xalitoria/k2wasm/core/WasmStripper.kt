@@ -299,12 +299,46 @@ public object WasmStripper {
 
     /** Same as [convertStartToInitialize], returning a [WasmRewriteResult] explaining any no-op. */
     public fun convertStartToInitializeWithResult(wasmBytes: ByteArray, exportName: String = "_initialize"): WasmRewriteResult {
-        var startFuncIndex: Int? = null
+        var totalDefinedTypes = 0
+        var existingVoidVoidType: Int? = null
+        var standaloneVoidVoidTypes: Set<Int> = emptySet()
+        var importedFuncCount = 0
+        val definedFuncTypes = mutableListOf<Int>()
+        var hasTypeSection = false
+        var hasFuncSection = false
         var hasExportSection = false
+        var hasCodeSection = false
+        var startFuncIndex: Int? = null
         var alreadyExported = false
 
         WasmSectionScanner.forEachSection(wasmBytes, WasmBinaryFormat.CORE_MODULE, readCustomName = false) { section ->
             when (section.id) {
+                1 -> {
+                    hasTypeSection = true
+                    val typeInfo = WasmSectionScanner.scanTypeSection(
+                        wasmBytes,
+                        section.payloadStart,
+                        section.payloadEnd,
+                        strictUnknown = true,
+                    )
+                    totalDefinedTypes = typeInfo.totalDefinedTypes
+                    existingVoidVoidType = typeInfo.firstVoidVoidType
+                    standaloneVoidVoidTypes = typeInfo.standaloneVoidVoidTypes
+                }
+                2 -> {
+                    val info = WasmSectionScanner.scanImportSection(wasmBytes, section.payloadStart, section.payloadEnd, strict = true)
+                    importedFuncCount += info.functionCount
+                }
+                3 -> {
+                    hasFuncSection = true
+                    val reader = ByteReader(wasmBytes, section.payloadStart, section.payloadEnd)
+                    val count = reader.readUleb32NonNegative("function count")
+                    var i = 0
+                    while (i < count) {
+                        definedFuncTypes.add(reader.readUleb32NonNegative("function type index"))
+                        i++
+                    }
+                }
                 7 -> {
                     hasExportSection = true
                     val reader = ByteReader(wasmBytes, section.payloadStart, section.payloadEnd)
@@ -322,6 +356,7 @@ public object WasmStripper {
                     val reader = ByteReader(wasmBytes, section.payloadStart, section.payloadEnd)
                     startFuncIndex = reader.readUleb32NonNegative("start function index")
                 }
+                10 -> hasCodeSection = true
             }
         }
         val targetFuncIndex = startFuncIndex
@@ -333,30 +368,110 @@ public object WasmStripper {
             )
         }
 
-        val newEntry = encodeFuncExportEntry(exportName, targetFuncIndex)
-        val output = ByteArrayOutputStream(wasmBytes.size + newEntry.size + 8)
-        output.write(wasmBytes, 0, 8)
-        var insertedExport = false
+        // Under WasmGC iso-recursive typing (e.g. Binaryen --closed-world), the start function's
+        // `() -> ()` type may have been placed inside a multi-type `rec` group, which Component
+        // Model encoders (`wasm-tools component new`) reject for `_initialize`. Emit a minimal
+        // trampoline with a standalone `() -> ()` type whenever the start function's type is not
+        // already a standalone top-level `() -> ()`.
+        val definedIdx = targetFuncIndex - importedFuncCount
+        val startTypeIndex = if (definedIdx in definedFuncTypes.indices) definedFuncTypes[definedIdx] else null
+        val needsStandaloneTrampoline = startTypeIndex != null && startTypeIndex !in standaloneVoidVoidTypes
 
-        WasmSectionScanner.forEachSection(wasmBytes, WasmBinaryFormat.CORE_MODULE, readCustomName = false) { section ->
-            if (!hasExportSection && !insertedExport && section.id != 0 &&
-                canonicalSectionOrder(section.id) > canonicalSectionOrder(7)
-            ) {
-                writeExportSection(output, listOf(newEntry))
-                insertedExport = true
-            }
-            when (section.id) {
-                7 -> {
-                    appendVectorEntry(output, 7, wasmBytes, section.payloadStart, section.payloadEnd, newEntry)
+        if (!needsStandaloneTrampoline) {
+            val newEntry = encodeFuncExportEntry(exportName, targetFuncIndex)
+            val output = ByteArrayOutputStream(wasmBytes.size + newEntry.size + 8)
+            output.write(wasmBytes, 0, 8)
+            var insertedExport = false
+
+            WasmSectionScanner.forEachSection(wasmBytes, WasmBinaryFormat.CORE_MODULE, readCustomName = false) { section ->
+                if (!hasExportSection && !insertedExport && section.id != 0 &&
+                    canonicalSectionOrder(section.id) > canonicalSectionOrder(7)
+                ) {
+                    writeExportSection(output, listOf(newEntry))
                     insertedExport = true
                 }
+                when (section.id) {
+                    7 -> {
+                        appendVectorEntry(output, 7, wasmBytes, section.payloadStart, section.payloadEnd, newEntry)
+                        insertedExport = true
+                    }
+                    8 -> Unit // drop start section
+                    else -> output.write(wasmBytes, section.sectionStart, section.totalSize)
+                }
+            }
+            if (!hasExportSection && !insertedExport) {
+                writeExportSection(output, listOf(newEntry))
+            }
+            return WasmRewriteResult.Changed(output.toByteArray())
+        }
+
+        val voidTypeIndex = existingVoidVoidType ?: totalDefinedTypes
+        val needNewType = existingVoidVoidType == null
+        val newFuncIndexLong = importedFuncCount.toLong() + definedFuncTypes.size.toLong()
+        if (newFuncIndexLong > Int.MAX_VALUE.toLong()) {
+            throw MalformedWasmException(0, "Function index overflow when wrapping '$exportName'")
+        }
+        val exportEntry = encodeFuncExportEntry(exportName, newFuncIndexLong.toInt())
+        val voidTypeBytes = byteArrayOf(0x60, 0x00, 0x00)
+        val funcTypeBytes = ByteArrayOutputStream(5).apply { writeUleb32(voidTypeIndex) }.toByteArray()
+        val trampolineInstr = ByteArrayOutputStream(8).apply {
+            write(0x00) // 0 local declarations
+            write(0x10) // call
+            writeUleb32(targetFuncIndex)
+            write(0x0B) // end
+        }.toByteArray()
+        val trampolineBody = ByteArrayOutputStream(trampolineInstr.size + 4).apply {
+            writeUleb32(trampolineInstr.size)
+            write(trampolineInstr)
+        }.toByteArray()
+
+        val output = ByteArrayOutputStream(wasmBytes.size + exportEntry.size + trampolineBody.size + 32)
+        output.write(wasmBytes, 0, 8)
+        var emittedType = !needNewType || hasTypeSection
+        var emittedFunc = hasFuncSection
+        var emittedExport = hasExportSection
+        var emittedCode = hasCodeSection
+
+        fun emitMissingBefore(nextSectionId: Int) {
+            if (nextSectionId == 0) return
+            val nextOrder = canonicalSectionOrder(nextSectionId)
+            if (!emittedType && nextOrder > canonicalSectionOrder(1)) {
+                val body = byteArrayOf(0x01, 0x60, 0x00, 0x00)
+                output.write(1); output.writeUleb32(body.size); output.write(body)
+                emittedType = true
+            }
+            if (!emittedFunc && nextOrder > canonicalSectionOrder(3)) {
+                val body = ByteArrayOutputStream().apply { writeUleb32(1); writeUleb32(voidTypeIndex) }.toByteArray()
+                output.write(3); output.writeUleb32(body.size); output.write(body)
+                emittedFunc = true
+            }
+            if (!emittedExport && nextOrder > canonicalSectionOrder(7)) {
+                writeExportSection(output, listOf(exportEntry))
+                emittedExport = true
+            }
+            if (!emittedCode && nextOrder > canonicalSectionOrder(10)) {
+                val body = ByteArrayOutputStream().apply { writeUleb32(1); write(trampolineBody) }.toByteArray()
+                output.write(10); output.writeUleb32(body.size); output.write(body)
+                emittedCode = true
+            }
+        }
+
+        WasmSectionScanner.forEachSection(wasmBytes, WasmBinaryFormat.CORE_MODULE, readCustomName = false) { section ->
+            emitMissingBefore(section.id)
+            when (section.id) {
+                1 -> if (needNewType) {
+                    appendVectorEntry(output, 1, wasmBytes, section.payloadStart, section.payloadEnd, voidTypeBytes)
+                } else {
+                    output.write(wasmBytes, section.sectionStart, section.totalSize)
+                }
+                3 -> appendVectorEntry(output, 3, wasmBytes, section.payloadStart, section.payloadEnd, funcTypeBytes)
+                7 -> appendVectorEntry(output, 7, wasmBytes, section.payloadStart, section.payloadEnd, exportEntry)
                 8 -> Unit // drop start section
+                10 -> appendVectorEntry(output, 10, wasmBytes, section.payloadStart, section.payloadEnd, trampolineBody)
                 else -> output.write(wasmBytes, section.sectionStart, section.totalSize)
             }
         }
-        if (!hasExportSection && !insertedExport) {
-            writeExportSection(output, listOf(newEntry))
-        }
+        emitMissingBefore(Int.MAX_VALUE)
         return WasmRewriteResult.Changed(output.toByteArray())
     }
 

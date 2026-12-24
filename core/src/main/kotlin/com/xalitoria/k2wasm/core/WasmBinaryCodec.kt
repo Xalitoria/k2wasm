@@ -432,6 +432,7 @@ internal data class TypeSectionInfo(
      */
     val simdAggregateTypes: Set<Int> = emptySet(),
     val detectedFeatures: Set<String> = emptySet(),
+    val standaloneVoidVoidTypes: Set<Int> = emptySet(),
 )
 
 internal data class ImportSectionInfo(
@@ -711,6 +712,7 @@ internal object WasmSectionScanner {
         val reader = ByteReader(bytes, start, end)
         var typeIndex = 0
         var voidVoid: Int? = null
+        val standaloneVoidVoidTypes = LinkedHashSet<Int>()
         var hasGc = false
         var hasCont = false
         var hasSimd = false
@@ -768,8 +770,9 @@ internal object WasmSectionScanner {
                     val results = readValTypeList("result count")
                     if (results.size > 1) detectedFeatures.add("multivalue")
                     funcSigs[typeIndex] = formatFuncSignature(params, results)
-                    if (!inRecGroup && form == 0x60 && params.isEmpty() && results.isEmpty() && voidVoid == null) {
-                        voidVoid = typeIndex
+                    if (!inRecGroup && form == 0x60 && params.isEmpty() && results.isEmpty()) {
+                        standaloneVoidVoidTypes.add(typeIndex)
+                        if (voidVoid == null) voidVoid = typeIndex
                     }
                 }
                 0x5F -> {
@@ -852,6 +855,7 @@ internal object WasmSectionScanner {
             incomplete = incomplete,
             simdAggregateTypes = simdAggregateTypes,
             detectedFeatures = detectedFeatures,
+            standaloneVoidVoidTypes = standaloneVoidVoidTypes,
         )
     }
 

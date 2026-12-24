@@ -6,6 +6,7 @@ import com.xalitoria.k2wasm.core.WasmBinaryFormat
 import com.xalitoria.k2wasm.core.WasmBinaryInspector
 import com.xalitoria.k2wasm.core.WasmRuntimeTarget
 import com.xalitoria.k2wasm.gradle.tasks.K2WasmComponentizeTask
+import com.xalitoria.k2wasm.gradle.tasks.K2WasmGenerateWitBindingsTask
 import com.xalitoria.k2wasm.gradle.tasks.K2WasmOptimizeTask
 import com.xalitoria.k2wasm.gradle.tasks.K2WasmPackTask
 import com.xalitoria.k2wasm.gradle.tasks.K2WasmReportTask
@@ -13,6 +14,7 @@ import com.xalitoria.k2wasm.gradle.tasks.K2WasmVerifyTask
 import org.gradle.api.GradleException
 import org.gradle.api.ProjectConfigurationException
 import org.gradle.api.internal.project.ProjectInternal
+import org.gradle.api.tasks.CacheableTask
 import org.gradle.api.tasks.Input
 import org.gradle.api.tasks.InputFiles
 import org.gradle.api.tasks.Internal
@@ -557,5 +559,65 @@ class K2WasmPluginTest {
         compExt.bundle.entryName.set("ignored-when-unbundled.wasm")
         val compReport = compProj.tasks.named("k2wasmReport", K2WasmReportTask::class.java).get()
         assertEquals("comp-entry.component.wasm", compReport.outputEntryName.get())
+    }
+
+    @Test
+    fun `k2wasmGenerateWitBindings configures cache-safe task, validates inputs, and generates Kotlin bindings`() {
+        val project = ProjectBuilder.builder().withName("wit-gen-plugin").build()
+        project.pluginManager.apply("com.xalitoria.k2wasm")
+        val extension = project.extensions.getByType(K2WasmExtension::class.java)
+
+        val witFile = project.file("wit/demo.wit").apply {
+            parentFile.mkdirs()
+            writeText(
+                """
+                package demo:plugin@0.1.0;
+                interface host {
+                    log: func(msg: string);
+                }
+                interface api {
+                    greet: func(name: string) -> string;
+                }
+                world demo {
+                    import host;
+                    export api;
+                }
+                """.trimIndent(),
+            )
+        }
+        extension.wasmComponent()
+        extension.component {
+            it.wit(witFile)
+            it.world.set("demo")
+            it.generateBindings(
+                packageName = "com.demo.bindings",
+                exportImpls = mapOf("api" to "com.demo.ApiImpl"),
+            )
+        }
+
+        val genTask = project.tasks.named("k2wasmGenerateWitBindings", K2WasmGenerateWitBindingsTask::class.java).get()
+        assertTrue(K2WasmGenerateWitBindingsTask::class.java.isAnnotationPresent(CacheableTask::class.java))
+        assertEquals("com.demo.bindings", genTask.packageName.get())
+        assertEquals("utf8", genTask.encoding.get())
+        assertEquals(mapOf("api" to "com.demo.ApiImpl"), genTask.exportImpls.get())
+
+        genTask.generate()
+        val outDir = genTask.outputDirectory.get().asFile
+        assertTrue(File(outDir, "com/demo/bindings/Types.kt").isFile)
+        assertTrue(File(outDir, "com/demo/bindings/CabiRuntime.kt").isFile)
+        assertTrue(File(outDir, "com/demo/bindings/Imports.kt").isFile)
+        assertTrue(File(outDir, "com/demo/bindings/Exports.kt").isFile)
+
+        // Missing wit path fails fast during configuration validation.
+        val badProj = ProjectBuilder.builder().withName("wit-gen-missing").build()
+        badProj.pluginManager.apply("com.xalitoria.k2wasm")
+        val badExt = badProj.extensions.getByType(K2WasmExtension::class.java)
+        badExt.addRuntimeDependency.set(false)
+        badExt.component {
+            it.generateBindings("com.demo.bad")
+        }
+        val err = assertFailsWith<Exception> { (badProj as ProjectInternal).evaluate() }
+        val fullMsg = generateSequence<Throwable>(err) { it.cause }.joinToString(" | ") { it.message.orEmpty() }
+        assertTrue("component.wit" in fullMsg, fullMsg)
     }
 }

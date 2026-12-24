@@ -1428,3 +1428,471 @@ public final class com/xalitoria/k2wasm/core/WasmValue$I64 : com/xalitoria/k2was
 	public fun toString ()Ljava/lang/String;
 }
 
+public final class com/xalitoria/k2wasm/core/WitBindingsConfig : java/io/Serializable {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun component4 ()Ljava/util/Map;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;)Lcom/xalitoria/k2wasm/core/WitBindingsConfig;
+	public static synthetic fun copy$default (Lcom/xalitoria/k2wasm/core/WitBindingsConfig;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;ILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/WitBindingsConfig;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getEncoding ()Ljava/lang/String;
+	public final fun getExportImpls ()Ljava/util/Map;
+	public final fun getPackageName ()Ljava/lang/String;
+	public final fun getWorld ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/xalitoria/k2wasm/core/WitBindingsResult {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/util/Map;
+	public final fun component4 ()Ljava/util/Map;
+	public final fun component5 ()Ljava/util/Map;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;)Lcom/xalitoria/k2wasm/core/WitBindingsResult;
+	public static synthetic fun copy$default (Lcom/xalitoria/k2wasm/core/WitBindingsResult;Ljava/lang/String;Ljava/lang/String;Ljava/util/Map;Ljava/util/Map;Ljava/util/Map;ILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/WitBindingsResult;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getExpectedExports ()Ljava/util/Map;
+	public final fun getExpectedImports ()Ljava/util/Map;
+	public final fun getFiles ()Ljava/util/Map;
+	public final fun getPackageName ()Ljava/lang/String;
+	public final fun getWorldName ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/xalitoria/k2wasm/core/WitDocument {
+	public fun <init> (Lcom/xalitoria/k2wasm/core/WitPackageName;Ljava/util/List;Ljava/util/List;)V
+	public final fun component1 ()Lcom/xalitoria/k2wasm/core/WitPackageName;
+	public final fun component2 ()Ljava/util/List;
+	public final fun component3 ()Ljava/util/List;
+	public final fun copy (Lcom/xalitoria/k2wasm/core/WitPackageName;Ljava/util/List;Ljava/util/List;)Lcom/xalitoria/k2wasm/core/WitDocument;
+	public static synthetic fun copy$default (Lcom/xalitoria/k2wasm/core/WitDocument;Lcom/xalitoria/k2wasm/core/WitPackageName;Ljava/util/List;Ljava/util/List;ILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/WitDocument;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun findInterface (Ljava/lang/String;)Lcom/xalitoria/k2wasm/core/WitInterface;
+	public final fun findWorld (Ljava/lang/String;)Lcom/xalitoria/k2wasm/core/WitWorld;
+	public final fun getInterfaces ()Ljava/util/List;
+	public final fun getPackageName ()Lcom/xalitoria/k2wasm/core/WitPackageName;
+	public final fun getWorlds ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/xalitoria/k2wasm/core/WitEnumCase {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;)Lcom/xalitoria/k2wasm/core/WitEnumCase;
+	public static synthetic fun copy$default (Lcom/xalitoria/k2wasm/core/WitEnumCase;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/WitEnumCase;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDoc ()Ljava/lang/String;
+	public final fun getName ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/xalitoria/k2wasm/core/WitField {
+	public fun <init> (Ljava/lang/String;Lcom/xalitoria/k2wasm/core/WitType;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Lcom/xalitoria/k2wasm/core/WitType;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Lcom/xalitoria/k2wasm/core/WitType;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Lcom/xalitoria/k2wasm/core/WitType;Ljava/lang/String;)Lcom/xalitoria/k2wasm/core/WitField;
+	public static synthetic fun copy$default (Lcom/xalitoria/k2wasm/core/WitField;Ljava/lang/String;Lcom/xalitoria/k2wasm/core/WitType;Ljava/lang/String;ILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/WitField;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDoc ()Ljava/lang/String;
+	public final fun getName ()Ljava/lang/String;
+	public final fun getType ()Lcom/xalitoria/k2wasm/core/WitType;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/xalitoria/k2wasm/core/WitFlag {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;)Lcom/xalitoria/k2wasm/core/WitFlag;
+	public static synthetic fun copy$default (Lcom/xalitoria/k2wasm/core/WitFlag;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/WitFlag;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDoc ()Ljava/lang/String;
+	public final fun getName ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/xalitoria/k2wasm/core/WitFunction {
+	public fun <init> (Ljava/lang/String;Ljava/util/List;Lcom/xalitoria/k2wasm/core/WitType;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/util/List;Lcom/xalitoria/k2wasm/core/WitType;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/util/List;
+	public final fun component3 ()Lcom/xalitoria/k2wasm/core/WitType;
+	public final fun component4 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/util/List;Lcom/xalitoria/k2wasm/core/WitType;Ljava/lang/String;)Lcom/xalitoria/k2wasm/core/WitFunction;
+	public static synthetic fun copy$default (Lcom/xalitoria/k2wasm/core/WitFunction;Ljava/lang/String;Ljava/util/List;Lcom/xalitoria/k2wasm/core/WitType;Ljava/lang/String;ILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/WitFunction;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDoc ()Ljava/lang/String;
+	public final fun getName ()Ljava/lang/String;
+	public final fun getParams ()Ljava/util/List;
+	public final fun getResult ()Lcom/xalitoria/k2wasm/core/WitType;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/xalitoria/k2wasm/core/WitInterface {
+	public fun <init> (Ljava/lang/String;Lcom/xalitoria/k2wasm/core/WitPackageName;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Lcom/xalitoria/k2wasm/core/WitPackageName;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Lcom/xalitoria/k2wasm/core/WitPackageName;
+	public final fun component3 ()Ljava/util/List;
+	public final fun component4 ()Ljava/util/List;
+	public final fun component5 ()Ljava/util/List;
+	public final fun component6 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Lcom/xalitoria/k2wasm/core/WitPackageName;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/lang/String;)Lcom/xalitoria/k2wasm/core/WitInterface;
+	public static synthetic fun copy$default (Lcom/xalitoria/k2wasm/core/WitInterface;Ljava/lang/String;Lcom/xalitoria/k2wasm/core/WitPackageName;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/lang/String;ILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/WitInterface;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDoc ()Ljava/lang/String;
+	public final fun getFunctions ()Ljava/util/List;
+	public final fun getName ()Ljava/lang/String;
+	public final fun getPackageName ()Lcom/xalitoria/k2wasm/core/WitPackageName;
+	public final fun getQualifiedName ()Ljava/lang/String;
+	public final fun getTypes ()Ljava/util/List;
+	public final fun getUses ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/xalitoria/k2wasm/core/WitKotlinGenerator {
+	public static final field INSTANCE Lcom/xalitoria/k2wasm/core/WitKotlinGenerator;
+	public final fun generate (Lcom/xalitoria/k2wasm/core/WitDocument;Lcom/xalitoria/k2wasm/core/WitBindingsConfig;)Lcom/xalitoria/k2wasm/core/WitBindingsResult;
+	public final fun generateToDirectory (Ljava/io/File;Lcom/xalitoria/k2wasm/core/WitBindingsConfig;Ljava/io/File;)Lcom/xalitoria/k2wasm/core/WitBindingsResult;
+}
+
+public final class com/xalitoria/k2wasm/core/WitPackageName {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;)Lcom/xalitoria/k2wasm/core/WitPackageName;
+	public static synthetic fun copy$default (Lcom/xalitoria/k2wasm/core/WitPackageName;Ljava/lang/String;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/WitPackageName;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun formatInterface (Ljava/lang/String;)Ljava/lang/String;
+	public final fun getFormatted ()Ljava/lang/String;
+	public final fun getName ()Ljava/lang/String;
+	public final fun getNamespace ()Ljava/lang/String;
+	public final fun getVersion ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/xalitoria/k2wasm/core/WitParam {
+	public fun <init> (Ljava/lang/String;Lcom/xalitoria/k2wasm/core/WitType;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Lcom/xalitoria/k2wasm/core/WitType;
+	public final fun copy (Ljava/lang/String;Lcom/xalitoria/k2wasm/core/WitType;)Lcom/xalitoria/k2wasm/core/WitParam;
+	public static synthetic fun copy$default (Lcom/xalitoria/k2wasm/core/WitParam;Ljava/lang/String;Lcom/xalitoria/k2wasm/core/WitType;ILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/WitParam;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getName ()Ljava/lang/String;
+	public final fun getType ()Lcom/xalitoria/k2wasm/core/WitType;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/xalitoria/k2wasm/core/WitParser {
+	public static final field INSTANCE Lcom/xalitoria/k2wasm/core/WitParser;
+	public final fun parse (Ljava/lang/String;Ljava/lang/String;)Lcom/xalitoria/k2wasm/core/WitDocument;
+	public static synthetic fun parse$default (Lcom/xalitoria/k2wasm/core/WitParser;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/WitDocument;
+	public final fun parsePath (Ljava/io/File;)Lcom/xalitoria/k2wasm/core/WitDocument;
+}
+
+public final class com/xalitoria/k2wasm/core/WitPrimitive : java/lang/Enum {
+	public static final field BOOL Lcom/xalitoria/k2wasm/core/WitPrimitive;
+	public static final field CHAR Lcom/xalitoria/k2wasm/core/WitPrimitive;
+	public static final field F32 Lcom/xalitoria/k2wasm/core/WitPrimitive;
+	public static final field F64 Lcom/xalitoria/k2wasm/core/WitPrimitive;
+	public static final field S16 Lcom/xalitoria/k2wasm/core/WitPrimitive;
+	public static final field S32 Lcom/xalitoria/k2wasm/core/WitPrimitive;
+	public static final field S64 Lcom/xalitoria/k2wasm/core/WitPrimitive;
+	public static final field S8 Lcom/xalitoria/k2wasm/core/WitPrimitive;
+	public static final field STRING Lcom/xalitoria/k2wasm/core/WitPrimitive;
+	public static final field U16 Lcom/xalitoria/k2wasm/core/WitPrimitive;
+	public static final field U32 Lcom/xalitoria/k2wasm/core/WitPrimitive;
+	public static final field U64 Lcom/xalitoria/k2wasm/core/WitPrimitive;
+	public static final field U8 Lcom/xalitoria/k2wasm/core/WitPrimitive;
+	public static fun getEntries ()Lkotlin/enums/EnumEntries;
+	public final fun getWitName ()Ljava/lang/String;
+	public static fun valueOf (Ljava/lang/String;)Lcom/xalitoria/k2wasm/core/WitPrimitive;
+	public static fun values ()[Lcom/xalitoria/k2wasm/core/WitPrimitive;
+}
+
+public abstract interface class com/xalitoria/k2wasm/core/WitType {
+}
+
+public final class com/xalitoria/k2wasm/core/WitType$ListType : com/xalitoria/k2wasm/core/WitType {
+	public fun <init> (Lcom/xalitoria/k2wasm/core/WitType;)V
+	public final fun component1 ()Lcom/xalitoria/k2wasm/core/WitType;
+	public final fun copy (Lcom/xalitoria/k2wasm/core/WitType;)Lcom/xalitoria/k2wasm/core/WitType$ListType;
+	public static synthetic fun copy$default (Lcom/xalitoria/k2wasm/core/WitType$ListType;Lcom/xalitoria/k2wasm/core/WitType;ILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/WitType$ListType;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getElement ()Lcom/xalitoria/k2wasm/core/WitType;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/xalitoria/k2wasm/core/WitType$Named : com/xalitoria/k2wasm/core/WitType {
+	public fun <init> (Ljava/lang/String;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;)Lcom/xalitoria/k2wasm/core/WitType$Named;
+	public static synthetic fun copy$default (Lcom/xalitoria/k2wasm/core/WitType$Named;Ljava/lang/String;ILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/WitType$Named;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getName ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/xalitoria/k2wasm/core/WitType$OptionType : com/xalitoria/k2wasm/core/WitType {
+	public fun <init> (Lcom/xalitoria/k2wasm/core/WitType;)V
+	public final fun component1 ()Lcom/xalitoria/k2wasm/core/WitType;
+	public final fun copy (Lcom/xalitoria/k2wasm/core/WitType;)Lcom/xalitoria/k2wasm/core/WitType$OptionType;
+	public static synthetic fun copy$default (Lcom/xalitoria/k2wasm/core/WitType$OptionType;Lcom/xalitoria/k2wasm/core/WitType;ILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/WitType$OptionType;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getInner ()Lcom/xalitoria/k2wasm/core/WitType;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/xalitoria/k2wasm/core/WitType$Primitive : com/xalitoria/k2wasm/core/WitType {
+	public fun <init> (Lcom/xalitoria/k2wasm/core/WitPrimitive;)V
+	public final fun component1 ()Lcom/xalitoria/k2wasm/core/WitPrimitive;
+	public final fun copy (Lcom/xalitoria/k2wasm/core/WitPrimitive;)Lcom/xalitoria/k2wasm/core/WitType$Primitive;
+	public static synthetic fun copy$default (Lcom/xalitoria/k2wasm/core/WitType$Primitive;Lcom/xalitoria/k2wasm/core/WitPrimitive;ILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/WitType$Primitive;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getKind ()Lcom/xalitoria/k2wasm/core/WitPrimitive;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/xalitoria/k2wasm/core/WitType$ResultType : com/xalitoria/k2wasm/core/WitType {
+	public fun <init> (Lcom/xalitoria/k2wasm/core/WitType;Lcom/xalitoria/k2wasm/core/WitType;)V
+	public final fun component1 ()Lcom/xalitoria/k2wasm/core/WitType;
+	public final fun component2 ()Lcom/xalitoria/k2wasm/core/WitType;
+	public final fun copy (Lcom/xalitoria/k2wasm/core/WitType;Lcom/xalitoria/k2wasm/core/WitType;)Lcom/xalitoria/k2wasm/core/WitType$ResultType;
+	public static synthetic fun copy$default (Lcom/xalitoria/k2wasm/core/WitType$ResultType;Lcom/xalitoria/k2wasm/core/WitType;Lcom/xalitoria/k2wasm/core/WitType;ILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/WitType$ResultType;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getErr ()Lcom/xalitoria/k2wasm/core/WitType;
+	public final fun getOk ()Lcom/xalitoria/k2wasm/core/WitType;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/xalitoria/k2wasm/core/WitType$TupleType : com/xalitoria/k2wasm/core/WitType {
+	public fun <init> (Ljava/util/List;)V
+	public final fun component1 ()Ljava/util/List;
+	public final fun copy (Ljava/util/List;)Lcom/xalitoria/k2wasm/core/WitType$TupleType;
+	public static synthetic fun copy$default (Lcom/xalitoria/k2wasm/core/WitType$TupleType;Ljava/util/List;ILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/WitType$TupleType;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getElements ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/xalitoria/k2wasm/core/WitTypeDef {
+	public abstract fun getDoc ()Ljava/lang/String;
+	public abstract fun getName ()Ljava/lang/String;
+}
+
+public final class com/xalitoria/k2wasm/core/WitTypeDef$Alias : com/xalitoria/k2wasm/core/WitTypeDef {
+	public fun <init> (Ljava/lang/String;Lcom/xalitoria/k2wasm/core/WitType;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Lcom/xalitoria/k2wasm/core/WitType;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Lcom/xalitoria/k2wasm/core/WitType;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Lcom/xalitoria/k2wasm/core/WitType;Ljava/lang/String;)Lcom/xalitoria/k2wasm/core/WitTypeDef$Alias;
+	public static synthetic fun copy$default (Lcom/xalitoria/k2wasm/core/WitTypeDef$Alias;Ljava/lang/String;Lcom/xalitoria/k2wasm/core/WitType;Ljava/lang/String;ILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/WitTypeDef$Alias;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getDoc ()Ljava/lang/String;
+	public fun getName ()Ljava/lang/String;
+	public final fun getTarget ()Lcom/xalitoria/k2wasm/core/WitType;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/xalitoria/k2wasm/core/WitTypeDef$EnumDef : com/xalitoria/k2wasm/core/WitTypeDef {
+	public fun <init> (Ljava/lang/String;Ljava/util/List;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/util/List;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/util/List;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/util/List;Ljava/lang/String;)Lcom/xalitoria/k2wasm/core/WitTypeDef$EnumDef;
+	public static synthetic fun copy$default (Lcom/xalitoria/k2wasm/core/WitTypeDef$EnumDef;Ljava/lang/String;Ljava/util/List;Ljava/lang/String;ILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/WitTypeDef$EnumDef;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCases ()Ljava/util/List;
+	public fun getDoc ()Ljava/lang/String;
+	public fun getName ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/xalitoria/k2wasm/core/WitTypeDef$FlagsDef : com/xalitoria/k2wasm/core/WitTypeDef {
+	public fun <init> (Ljava/lang/String;Ljava/util/List;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/util/List;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/util/List;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/util/List;Ljava/lang/String;)Lcom/xalitoria/k2wasm/core/WitTypeDef$FlagsDef;
+	public static synthetic fun copy$default (Lcom/xalitoria/k2wasm/core/WitTypeDef$FlagsDef;Ljava/lang/String;Ljava/util/List;Ljava/lang/String;ILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/WitTypeDef$FlagsDef;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getDoc ()Ljava/lang/String;
+	public final fun getFlags ()Ljava/util/List;
+	public fun getName ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/xalitoria/k2wasm/core/WitTypeDef$Record : com/xalitoria/k2wasm/core/WitTypeDef {
+	public fun <init> (Ljava/lang/String;Ljava/util/List;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/util/List;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/util/List;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/util/List;Ljava/lang/String;)Lcom/xalitoria/k2wasm/core/WitTypeDef$Record;
+	public static synthetic fun copy$default (Lcom/xalitoria/k2wasm/core/WitTypeDef$Record;Ljava/lang/String;Ljava/util/List;Ljava/lang/String;ILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/WitTypeDef$Record;
+	public fun equals (Ljava/lang/Object;)Z
+	public fun getDoc ()Ljava/lang/String;
+	public final fun getFields ()Ljava/util/List;
+	public fun getName ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/xalitoria/k2wasm/core/WitTypeDef$Variant : com/xalitoria/k2wasm/core/WitTypeDef {
+	public fun <init> (Ljava/lang/String;Ljava/util/List;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/util/List;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/util/List;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/util/List;Ljava/lang/String;)Lcom/xalitoria/k2wasm/core/WitTypeDef$Variant;
+	public static synthetic fun copy$default (Lcom/xalitoria/k2wasm/core/WitTypeDef$Variant;Ljava/lang/String;Ljava/util/List;Ljava/lang/String;ILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/WitTypeDef$Variant;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getCases ()Ljava/util/List;
+	public fun getDoc ()Ljava/lang/String;
+	public fun getName ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/xalitoria/k2wasm/core/WitUse {
+	public fun <init> (Ljava/lang/String;Ljava/util/List;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/util/List;
+	public final fun copy (Ljava/lang/String;Ljava/util/List;)Lcom/xalitoria/k2wasm/core/WitUse;
+	public static synthetic fun copy$default (Lcom/xalitoria/k2wasm/core/WitUse;Ljava/lang/String;Ljava/util/List;ILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/WitUse;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getItems ()Ljava/util/List;
+	public final fun getSourceInterface ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/xalitoria/k2wasm/core/WitUseItem {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;)Lcom/xalitoria/k2wasm/core/WitUseItem;
+	public static synthetic fun copy$default (Lcom/xalitoria/k2wasm/core/WitUseItem;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/WitUseItem;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getAlias ()Ljava/lang/String;
+	public final fun getLocalName ()Ljava/lang/String;
+	public final fun getName ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/xalitoria/k2wasm/core/WitVariantCase {
+	public fun <init> (Ljava/lang/String;Lcom/xalitoria/k2wasm/core/WitType;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Lcom/xalitoria/k2wasm/core/WitType;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Lcom/xalitoria/k2wasm/core/WitType;
+	public final fun component3 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Lcom/xalitoria/k2wasm/core/WitType;Ljava/lang/String;)Lcom/xalitoria/k2wasm/core/WitVariantCase;
+	public static synthetic fun copy$default (Lcom/xalitoria/k2wasm/core/WitVariantCase;Ljava/lang/String;Lcom/xalitoria/k2wasm/core/WitType;Ljava/lang/String;ILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/WitVariantCase;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDoc ()Ljava/lang/String;
+	public final fun getName ()Ljava/lang/String;
+	public final fun getPayload ()Lcom/xalitoria/k2wasm/core/WitType;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/xalitoria/k2wasm/core/WitWorld {
+	public fun <init> (Ljava/lang/String;Lcom/xalitoria/k2wasm/core/WitPackageName;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Lcom/xalitoria/k2wasm/core/WitPackageName;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Lcom/xalitoria/k2wasm/core/WitPackageName;
+	public final fun component3 ()Ljava/util/List;
+	public final fun component4 ()Ljava/util/List;
+	public final fun component5 ()Ljava/util/List;
+	public final fun component6 ()Ljava/util/List;
+	public final fun component7 ()Ljava/util/List;
+	public final fun component8 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Lcom/xalitoria/k2wasm/core/WitPackageName;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/lang/String;)Lcom/xalitoria/k2wasm/core/WitWorld;
+	public static synthetic fun copy$default (Lcom/xalitoria/k2wasm/core/WitWorld;Ljava/lang/String;Lcom/xalitoria/k2wasm/core/WitPackageName;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/util/List;Ljava/lang/String;ILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/WitWorld;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDoc ()Ljava/lang/String;
+	public final fun getExports ()Ljava/util/List;
+	public final fun getImports ()Ljava/util/List;
+	public final fun getIncludes ()Ljava/util/List;
+	public final fun getName ()Ljava/lang/String;
+	public final fun getPackageName ()Lcom/xalitoria/k2wasm/core/WitPackageName;
+	public final fun getTypes ()Ljava/util/List;
+	public final fun getUses ()Ljava/util/List;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public abstract interface class com/xalitoria/k2wasm/core/WitWorldItem {
+}
+
+public final class com/xalitoria/k2wasm/core/WitWorldItem$FunctionItem : com/xalitoria/k2wasm/core/WitWorldItem {
+	public fun <init> (Lcom/xalitoria/k2wasm/core/WitFunction;)V
+	public final fun component1 ()Lcom/xalitoria/k2wasm/core/WitFunction;
+	public final fun copy (Lcom/xalitoria/k2wasm/core/WitFunction;)Lcom/xalitoria/k2wasm/core/WitWorldItem$FunctionItem;
+	public static synthetic fun copy$default (Lcom/xalitoria/k2wasm/core/WitWorldItem$FunctionItem;Lcom/xalitoria/k2wasm/core/WitFunction;ILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/WitWorldItem$FunctionItem;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getFunction ()Lcom/xalitoria/k2wasm/core/WitFunction;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/xalitoria/k2wasm/core/WitWorldItem$InlineInterface : com/xalitoria/k2wasm/core/WitWorldItem {
+	public fun <init> (Lcom/xalitoria/k2wasm/core/WitInterface;)V
+	public final fun component1 ()Lcom/xalitoria/k2wasm/core/WitInterface;
+	public final fun copy (Lcom/xalitoria/k2wasm/core/WitInterface;)Lcom/xalitoria/k2wasm/core/WitWorldItem$InlineInterface;
+	public static synthetic fun copy$default (Lcom/xalitoria/k2wasm/core/WitWorldItem$InlineInterface;Lcom/xalitoria/k2wasm/core/WitInterface;ILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/WitWorldItem$InlineInterface;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getWitInterface ()Lcom/xalitoria/k2wasm/core/WitInterface;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+
+public final class com/xalitoria/k2wasm/core/WitWorldItem$InterfaceRef : com/xalitoria/k2wasm/core/WitWorldItem {
+	public fun <init> (Ljava/lang/String;Ljava/lang/String;)V
+	public synthetic fun <init> (Ljava/lang/String;Ljava/lang/String;ILkotlin/jvm/internal/DefaultConstructorMarker;)V
+	public final fun component1 ()Ljava/lang/String;
+	public final fun component2 ()Ljava/lang/String;
+	public final fun copy (Ljava/lang/String;Ljava/lang/String;)Lcom/xalitoria/k2wasm/core/WitWorldItem$InterfaceRef;
+	public static synthetic fun copy$default (Lcom/xalitoria/k2wasm/core/WitWorldItem$InterfaceRef;Ljava/lang/String;Ljava/lang/String;ILjava/lang/Object;)Lcom/xalitoria/k2wasm/core/WitWorldItem$InterfaceRef;
+	public fun equals (Ljava/lang/Object;)Z
+	public final fun getDoc ()Ljava/lang/String;
+	public final fun getName ()Ljava/lang/String;
+	public fun hashCode ()I
+	public fun toString ()Ljava/lang/String;
+}
+

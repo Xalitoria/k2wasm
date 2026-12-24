@@ -18,6 +18,7 @@ import com.xalitoria.k2wasm.core.WasmFeatureNames
 import com.xalitoria.k2wasm.core.WasmRuntimeTarget
 import com.xalitoria.k2wasm.core.WasmTargetSpec
 import com.xalitoria.k2wasm.core.WasmValue
+import com.xalitoria.k2wasm.core.WitBindingsConfig
 import org.gradle.api.Action
 import org.gradle.api.file.ConfigurableFileCollection
 import org.gradle.api.file.Directory
@@ -1128,6 +1129,40 @@ public abstract class ComponentExtension @Inject constructor(
 
     /** When `true` (default) and [enabled] is `true`, hooks `k2wasmComponentize` into Gradle's `check` lifecycle task. */
     public val wireIntoCheck: Property<Boolean> = objects.property(Boolean::class.java).convention(true)
+
+    /** Enables Kotlin/Wasm Canonical ABI WIT bindings generation via `k2wasmGenerateWitBindings` (default `false`). */
+    public val generateBindings: Property<Boolean> = objects.property(Boolean::class.java).convention(false)
+
+    /** Target Kotlin package for generated WIT bindings (required when [generateBindings] is `true`). */
+    public val bindingsPackage: Property<String> = objects.property(String::class.java)
+
+    /** Output source directory for generated WIT bindings (defaults to `build/generated/k2wasm/wit/kotlin`). */
+    public val bindingsOutputDirectory: DirectoryProperty = objects.directoryProperty()
+        .convention(layout.buildDirectory.dir("generated/k2wasm/wit/kotlin"))
+
+    /**
+     * Maps WIT export names (interface name, qualified interface name, or world function name) to
+     * Kotlin expressions implementing them (for example, `"views" to "com.example.MyViews"`).
+     */
+    public val exportImpls: MapProperty<String, String> = objects.mapProperty(String::class.java, String::class.java)
+        .convention(emptyMap())
+
+    /** Enables WIT Kotlin bindings generation for [packageName] and optional [exportImpls]. */
+    public fun generateBindings(packageName: String, exportImpls: Map<String, String> = emptyMap()) {
+        WitBindingsConfig(packageName = packageName, exportImpls = exportImpls)
+        generateBindings.set(true)
+        bindingsPackage.set(packageName)
+        if (exportImpls.isNotEmpty()) {
+            this.exportImpls.putAll(exportImpls)
+        }
+    }
+
+    /** Registers a Kotlin expression implementing the WIT export named [exportName]. */
+    public fun exportImpl(exportName: String, kotlinExpression: String) {
+        require(exportName.isNotBlank()) { "WIT export name must not be blank." }
+        require(kotlinExpression.isNotBlank()) { "WIT export implementation expression for '$exportName' must not be blank." }
+        exportImpls.put(exportName, kotlinExpression)
+    }
 
     /** Validates and sets [encoding] eagerly (`"utf8"`, `"utf16"`, or `"compact-utf16"`). */
     public fun encoding(value: String) {

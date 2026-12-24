@@ -1,5 +1,7 @@
 package com.xalitoria.k2wasm.gradle
 
+import com.xalitoria.k2wasm.core.ComponentPipeline
+import com.xalitoria.k2wasm.core.ProcessCommandExecutor
 import org.gradle.testkit.runner.GradleRunner
 import org.gradle.testkit.runner.TaskOutcome
 import org.junit.jupiter.api.BeforeAll
@@ -49,6 +51,7 @@ class K2WasmFunctionalTest {
                 ":ok-reactor",
                 ":ok-outbound",
                 ":ok-component",
+                ":ok-wit-bindings",
                 ":ok-coexist-wasmjs",
                 ":ok-custom-target",
                 ":ok-cli-target",
@@ -250,6 +253,104 @@ class K2WasmFunctionalTest {
         File(workspaceDir, "ok-component/wit/addon.wit").apply {
             parentFile.mkdirs()
             writeText("package demo:addon@0.1.0;\nworld addon {}\n")
+        }
+
+        // 1d. Generated Kotlin WIT bindings + Component Model build (exercises real wasm-tools
+        //     component embed/new/validate when wasm-tools is available on PATH, with a minimal
+        //     45-byte WASI Preview 1 random_get stub adapter; falls back to fake-wasm-tools.sh).
+        val realWasmTools = ComponentPipeline.findExecutable("wasm-tools")
+        val witToolsExe = (realWasmTools?.absolutePath ?: fakeWasmTools.absolutePath).replace("\\", "\\\\")
+        val stubWasiP1Adapter = File(workspaceDir, "ok-wit-bindings/adapters/wasi_p1_stub.wasm").apply {
+            parentFile.mkdirs()
+            // (module (func (export "random_get") (param i32 i32) (result i32) (i32.const 0)))
+            writeBytes(
+                byteArrayOf(
+                    0x00, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00,
+                    0x01, 0x07, 0x01, 0x60, 0x02, 0x7F, 0x7F, 0x01,
+                    0x7F, 0x03, 0x02, 0x01, 0x00, 0x07, 0x0E, 0x01,
+                    0x0A, 0x72, 0x61, 0x6E, 0x64, 0x6F, 0x6D, 0x5F,
+                    0x67, 0x65, 0x74, 0x00, 0x00, 0x0A, 0x06, 0x01,
+                    0x04, 0x00, 0x41, 0x00, 0x0B,
+                ),
+            )
+        }
+        writeModule(
+            name = "ok-wit-bindings",
+            buildKts = """
+                plugins { id("com.xalitoria.k2wasm") }
+                version = "0.1.0"
+                k2wasm {
+                    profile("balanced")
+                    runtimeTarget("wasmtime")
+                    wasmComponent()
+                    verify {
+                        runChasm = false
+                    }
+                    component {
+                        wasmToolsExecutable = "$witToolsExe"
+                        wit("wit/demo.wit")
+                        world = "plugin"
+                        encoding("utf8")
+                        adapt("wasi_snapshot_preview1", "adapters/${stubWasiP1Adapter.name}")
+                        generateBindings(
+                            packageName = "demo.bindings",
+                            exportImpls = mapOf("api" to "demo.ApiImpl"),
+                        )
+                    }
+                }
+            """.trimIndent(),
+            sourceKt = """
+                package demo
+                import demo.bindings.Api
+                import demo.bindings.Host
+                import demo.bindings.Item
+                import demo.bindings.Reply
+                import demo.bindings.WitResult
+
+                public object ApiImpl : Api {
+                    override fun handle(item: Item, payload: ByteArray): WitResult<Reply, String> {
+                        Host.log("handling " + item.name)
+                        return if (payload.isEmpty()) {
+                            WitResult.Err("empty")
+                        } else {
+                            WitResult.Ok(Reply.Accepted(item.name + ":" + payload.size))
+                        }
+                    }
+                }
+            """.trimIndent(),
+        )
+        File(workspaceDir, "ok-wit-bindings/wit/demo.wit").apply {
+            parentFile.mkdirs()
+            writeText(
+                """
+                package demo:wit@0.1.0;
+
+                interface types {
+                    record item {
+                        name: string,
+                        weight: f64,
+                    }
+                    variant reply {
+                        ignored,
+                        accepted(string),
+                    }
+                }
+
+                interface host {
+                    log: func(msg: string);
+                }
+
+                interface api {
+                    use types.{item, reply};
+                    handle: func(item: item, payload: list<u8>) -> result<reply, string>;
+                }
+
+                world plugin {
+                    import host;
+                    export api;
+                }
+                """.trimIndent() + "\n",
+            )
         }
 
         // 2. Negative: @WasmNoAlloc catches non-value-class allocation in error mode.
@@ -833,7 +934,10 @@ class K2WasmFunctionalTest {
             add(":ok-reactor:k2wasmSaveBaseline")
             add(":ok-reactor:k2wasmDiff")
             add(":ok-outbound:k2wasmVerify")
-            if (!isWindows) add(":ok-component:k2wasmBuild")
+            if (!isWindows) {
+                add(":ok-component:k2wasmBuild")
+                add(":ok-wit-bindings:k2wasmBuild")
+            }
         }
         val result = runner(*tasks.toTypedArray()).build()
         assertEquals(TaskOutcome.SUCCESS, result.task(":ok-reactor:k2wasmVerify")?.outcome)
@@ -841,6 +945,23 @@ class K2WasmFunctionalTest {
         if (!isWindows) {
             assertEquals(TaskOutcome.SUCCESS, result.task(":ok-component:k2wasmComponentize")?.outcome)
             assertEquals(TaskOutcome.SUCCESS, result.task(":ok-component:k2wasmPack")?.outcome)
+            assertEquals(TaskOutcome.SUCCESS, result.task(":ok-wit-bindings:k2wasmGenerateWitBindings")?.outcome)
+            assertEquals(TaskOutcome.SUCCESS, result.task(":ok-wit-bindings:k2wasmComponentize")?.outcome)
+            val witCompFile = File(workspaceDir, "ok-wit-bindings/build/k2wasm/ok-wit-bindings.component.wasm")
+            assertTrue(witCompFile.isFile, "Expected componentized WIT bindings output")
+            val witCompBytes = witCompFile.readBytes()
+            assertEquals(0x0D.toByte(), witCompBytes[4])
+            assertEquals(0x01.toByte(), witCompBytes[6])
+            val realWasmTools = ComponentPipeline.findExecutable("wasm-tools")
+            if (realWasmTools != null) {
+                val witExtract = ProcessCommandExecutor.execute(
+                    command = listOf(realWasmTools.absolutePath, "component", "wit", witCompFile.absolutePath),
+                    timeoutSeconds = ProcessCommandExecutor.DEFAULT_TIMEOUT_SECONDS,
+                )
+                assertEquals(0, witExtract.exitCode, "wasm-tools component wit failed:\n${witExtract.output}")
+                assertTrue("import demo:wit/host@0.1.0;" in witExtract.output, witExtract.output)
+                assertTrue("export demo:wit/api@0.1.0;" in witExtract.output, witExtract.output)
+            }
             val compReport = File(workspaceDir, "ok-component/build/k2wasm/ok-component-report.txt").readText()
             assertTrue(!compReport.contains("leave dropComponentModelExports = true"), compReport)
             val addonZip = File(workspaceDir, "ok-component/build/dist/ok.addon")

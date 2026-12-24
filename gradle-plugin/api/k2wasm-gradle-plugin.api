@@ -56,12 +56,19 @@ public abstract class com/xalitoria/k2wasm/gradle/ComponentExtension {
 	public final fun adapt (Ljava/lang/String;Lorg/gradle/api/provider/Provider;)V
 	public final fun adapt (Lorg/gradle/api/provider/Provider;)V
 	public final fun encoding (Ljava/lang/String;)V
+	public final fun exportImpl (Ljava/lang/String;Ljava/lang/String;)V
+	public final fun generateBindings (Ljava/lang/String;Ljava/util/Map;)V
+	public static synthetic fun generateBindings$default (Lcom/xalitoria/k2wasm/gradle/ComponentExtension;Ljava/lang/String;Ljava/util/Map;ILjava/lang/Object;)V
+	public final fun getBindingsOutputDirectory ()Lorg/gradle/api/file/DirectoryProperty;
+	public final fun getBindingsPackage ()Lorg/gradle/api/provider/Property;
 	public final fun getEffectiveWasmToolsExecutable ()Lorg/gradle/api/provider/Provider;
 	public final fun getEmitSha256 ()Lorg/gradle/api/provider/Property;
 	public final fun getEnabled ()Lorg/gradle/api/provider/Property;
 	public final fun getEncoding ()Lorg/gradle/api/provider/Property;
+	public final fun getExportImpls ()Lorg/gradle/api/provider/MapProperty;
 	public final fun getExtraEmbedArgs ()Lorg/gradle/api/provider/ListProperty;
 	public final fun getExtraNewArgs ()Lorg/gradle/api/provider/ListProperty;
+	public final fun getGenerateBindings ()Lorg/gradle/api/provider/Property;
 	public final fun getOutputFile ()Lorg/gradle/api/file/RegularFileProperty;
 	public final fun getPackComponent ()Lorg/gradle/api/provider/Property;
 	public final fun getPreserveComponentTypeSections ()Lorg/gradle/api/provider/Property;
@@ -362,6 +369,18 @@ public abstract class com/xalitoria/k2wasm/gradle/tasks/K2WasmDiffTask : org/gra
 	public abstract fun getCurrentReportFile ()Lorg/gradle/api/file/RegularFileProperty;
 	public abstract fun getMaxCompressedRegressionBytes ()Lorg/gradle/api/provider/Property;
 	public abstract fun getMaxRawRegressionBytes ()Lorg/gradle/api/provider/Property;
+}
+
+public abstract class com/xalitoria/k2wasm/gradle/tasks/K2WasmGenerateWitBindingsTask : org/gradle/api/DefaultTask {
+	public fun <init> ()V
+	public final fun generate ()V
+	public abstract fun getEncoding ()Lorg/gradle/api/provider/Property;
+	public abstract fun getExportImpls ()Lorg/gradle/api/provider/MapProperty;
+	public abstract fun getOutputDirectory ()Lorg/gradle/api/file/DirectoryProperty;
+	public abstract fun getPackageName ()Lorg/gradle/api/provider/Property;
+	public abstract fun getWitDirectory ()Lorg/gradle/api/file/DirectoryProperty;
+	public abstract fun getWitFile ()Lorg/gradle/api/file/RegularFileProperty;
+	public abstract fun getWorld ()Lorg/gradle/api/provider/Property;
 }
 
 public abstract class com/xalitoria/k2wasm/gradle/tasks/K2WasmOptimizeTask : org/gradle/api/DefaultTask {

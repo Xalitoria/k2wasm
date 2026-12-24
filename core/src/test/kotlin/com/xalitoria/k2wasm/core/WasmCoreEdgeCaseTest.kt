@@ -73,6 +73,46 @@ class WasmCoreEdgeCaseTest {
     }
 
     @Test
+    fun `convertStartToInitialize emits standalone trampoline when start function type is inside a rec group`() {
+        // Simulates Binaryen --closed-world placing the start function's () -> () type inside a
+        // multi-type rec group. Exporting it directly fails Component Model validation; wrapping
+        // it in a standalone () -> () trampoline preserves iso-recursive typing and calls start.
+        val wasm = module {
+            // 1 rec group with 2 subtypes: type 0 = (array i64), type 1 = (func () -> ())
+            section(1, 1, 0x4E, 2, 0x5E, 0x7E, 0x00, 0x60, 0, 0)
+            // 1 defined func using type 1
+            section(3, 1, 1)
+            // Global 0 (mut i32 = 0) mutated by start function to prove trampoline runs it.
+            section(6, 1, 0x7F, 0x01, 0x41, 0x00, 0x0B)
+            // Export global 0? No, export a getter func? Even simpler: export start-flag getter using standalone type or verify global mutation.
+            // Start section pointing to func 0
+            section(8, 0)
+            // Code: func 0 sets global 0 = 42
+            section(10, 1, 6, 0x00, 0x41, 42, 0x24, 0x00, 0x0B)
+        }
+
+        val converted = WasmStripper.convertStartToInitialize(wasm)
+        val stats = WasmBinaryInspector.inspect(converted)
+        assertFalse(stats.hasStartSection)
+        assertEquals(2, stats.definedFunctionCount, "Expected original start func + standalone trampoline")
+        assertTrue(stats.exports.any { it.name == "_initialize" && it.signature == "() -> ()" })
+
+        // Verify the standalone void->void type was appended outside the rec group.
+        var standaloneVoidTypes: Set<Int> = emptySet()
+        WasmSectionScanner.forEachSection(converted, WasmBinaryFormat.CORE_MODULE, readCustomName = false) { section ->
+            if (section.id == 1) {
+                val typeInfo = WasmSectionScanner.scanTypeSection(converted, section.payloadStart, section.payloadEnd, strictUnknown = true)
+                standaloneVoidTypes = typeInfo.standaloneVoidVoidTypes
+            }
+        }
+        assertEquals(setOf(2), standaloneVoidTypes)
+
+        val verified = ChasmVerifier.verify(converted)
+        assertTrue(verified.ok, "errors=${verified.errors}")
+        assertEquals(true, verified.initOutcome?.ok)
+    }
+
+    @Test
     fun `ensureExportedEmptyFunction handles bare header, tag section, memory-only, and rec-group types`() {
         // 1. Bare 8-byte module header with zero sections.
         val bare = byteArrayOf(0x00, 0x61, 0x73, 0x6D, 0x01, 0x00, 0x00, 0x00)
